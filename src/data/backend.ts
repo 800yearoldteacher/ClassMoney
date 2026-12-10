@@ -30,7 +30,18 @@ export function setForcedLocal(on: boolean) {
   else localStorage.removeItem(FORCE_LOCAL_KEY);
 }
 
-export async function createBackend(): Promise<Backend> {
+let backendPromise: Promise<Backend> | null = null;
+
+/** 앱 전체에서 한 번만 만듭니다(Firebase는 두 번 초기화하면 오류가 납니다). */
+export function createBackend(): Promise<Backend> {
+  backendPromise ??= buildBackend().catch((e) => {
+    backendPromise = null;
+    throw e;
+  });
+  return backendPromise;
+}
+
+async function buildBackend(): Promise<Backend> {
   if (firebaseConfig?.apiKey && !isForcedLocal()) {
     const [{ initializeApp }, authMod, { FirestoreStore }] = await Promise.all([
       import('firebase/app'),

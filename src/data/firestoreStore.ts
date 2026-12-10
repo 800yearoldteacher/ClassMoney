@@ -7,6 +7,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  getFirestore,
   initializeFirestore,
   limit,
   onSnapshot,
@@ -45,10 +46,15 @@ export class FirestoreStore implements DocStore {
   readonly db: Firestore;
 
   constructor(app: FirebaseApp) {
-    this.db = initializeFirestore(app, {
-      ignoreUndefinedProperties: true,
-      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
-    });
+    try {
+      this.db = initializeFirestore(app, {
+        ignoreUndefinedProperties: true,
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+      });
+    } catch {
+      // 개발 중 화면 새로 고침(HMR)으로 이미 만들어진 경우 그것을 다시 씁니다.
+      this.db = getFirestore(app);
+    }
   }
 
   private constraints(opts: ListOptions = {}): QueryConstraint[] {
