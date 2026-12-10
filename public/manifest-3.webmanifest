@@ -1,0 +1,17 @@
+{
+  "id": "/ClassMoney/",
+  "name": "ClassMoney 학급 화폐",
+  "short_name": "ClassMoney",
+  "description": "학급 화폐 경제교육 앱",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#2f6f4f",
+  "icons": [
+    { "src": "app-icons/icon-3-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "app-icons/icon-3-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

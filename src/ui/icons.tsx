@@ -61,8 +61,9 @@ export type AppIconId = (typeof APP_ICON_CHOICES)[number]['id'];
 
 const APP_ICON_KEY = 'classmoney.appIcon';
 
-export function appIconUrl(id: number): string {
-  return `${BASE}app-icons/icon-${id}.png`;
+/** 작은 크기(192·512px)로 줄인 아이콘 주소. 원본(icon-N.png)은 너무 커서 화면에서 쓰지 않습니다. */
+export function appIconUrl(id: number, size: 192 | 512 = 192): string {
+  return `${BASE}app-icons/icon-${id}-${size}.png`;
 }
 
 export function getAppIcon(): AppIconId {
@@ -70,7 +71,7 @@ export function getAppIcon(): AppIconId {
   return (APP_ICON_CHOICES.some((c) => c.id === v) ? v : 1) as AppIconId;
 }
 
-/** 이 기기의 브라우저 탭·바탕화면 아이콘을 바꿉니다. 파일이 아직 없으면 도토리 그림을 그대로 둡니다. */
+/** 이 기기의 브라우저 탭·홈 화면 아이콘을 바꿉니다. 파일이 아직 없으면 도토리 그림을 그대로 둡니다. */
 export function applyAppIcon(id: AppIconId = getAppIcon()) {
   localStorage.setItem(APP_ICON_KEY, String(id));
   const url = appIconUrl(id);
@@ -86,6 +87,9 @@ export function applyAppIcon(id: AppIconId = getAppIcon()) {
       link.type = 'image/png';
       link.href = url;
     }
+    // 홈 화면에 설치할 때 쓰는 앱 정보(manifest)도 고른 아이콘으로 바꿉니다.
+    const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+    if (manifest) manifest.href = `${BASE}manifest-${id}.webmanifest`;
   };
   probe.src = url;
 }
