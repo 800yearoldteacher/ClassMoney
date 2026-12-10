@@ -53,7 +53,7 @@ function TeacherShell() {
       <div className="teacher-layout">
         <nav className="side-nav" aria-label="교사 메뉴">
           {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'active' : '')}>
+            <NavLink key={n.to} to={`/teacher/${n.to}`} className={({ isActive }) => (isActive ? 'active' : '')}>
               <UiIcon name={n.icon} />
               {n.label}
             </NavLink>
@@ -61,7 +61,7 @@ function TeacherShell() {
         </nav>
         <main className="teacher-main">
           <Routes>
-            <Route index element={<Navigate to="payroll" replace />} />
+            <Route index element={<Navigate to="/teacher/payroll" replace />} />
             <Route path="payroll" element={<PayrollPage data={data} />} />
             <Route path="treasury" element={<TreasuryTeacher data={data} />} />
             <Route path="bank" element={<BankTeacher data={data} />} />
@@ -70,7 +70,7 @@ function TeacherShell() {
             <Route path="modules" element={<ModuleSettings data={data} />} />
             <Route path="settings" element={<ClassSettings data={data} />} />
             <Route path="devices" element={<DevicesPage data={data} />} />
-            <Route path="*" element={<Navigate to="payroll" replace />} />
+            <Route path="*" element={<Navigate to="/teacher/payroll" replace />} />
           </Routes>
         </main>
       </div>

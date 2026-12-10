@@ -65,7 +65,7 @@ function BoardHome({ data }: { data: ClassData }) {
       <div className="page">
         <div className="tile-grid">
           {mods.map((m) => (
-            <Link key={m.id} className="tile" to={`m/${m.id}`}>
+            <Link key={m.id} className="tile" to={`/board/m/${m.id}`}>
               <span className="icon"><Icon value={m.icon} /></span>
               {m.label}
             </Link>
