@@ -52,7 +52,7 @@ export function makeClassCode(): string {
   return s;
 }
 
-type LedgerInput = Omit<LedgerEntry, 'createdAt' | 'reversalOf' | 'refType' | 'refId' | 'memo' | 'date'> &
+type LedgerInput = Omit<LedgerEntry, 'createdAt' | 'treasuryAt' | 'reversalOf' | 'refType' | 'refId' | 'memo' | 'date'> &
   Partial<Pick<LedgerEntry, 'refType' | 'refId' | 'memo' | 'date' | 'reversalOf'>>;
 
 export interface PayoutPreview {
@@ -239,6 +239,7 @@ export class ClassRepo {
 
   private ledgerWrite(tx: Tx, input: LedgerInput): string {
     const id = this.store.newId();
+    const createdAt = nowISO();
     const entry: LedgerEntry = {
       refType: null,
       refId: null,
@@ -246,7 +247,9 @@ export class ClassRepo {
       date: todaySeoul(),
       reversalOf: null,
       ...input,
-      createdAt: nowISO(),
+      createdAt,
+      // 나라 금고 기록만 이 값이 있어, 큰 색인 없이 금고 기록만 시간순으로 읽을 수 있습니다.
+      treasuryAt: input.bucket === 'treasury' ? createdAt : null,
     };
     tx.set(this.path('ledger', id), entry);
     return id;
@@ -279,8 +282,8 @@ export class ClassRepo {
 
   listTreasuryEntries(limit = 40) {
     return this.store.list<LedgerEntry>(this.path('ledger'), {
-      where: [{ field: 'bucket', op: '==', value: 'treasury' }],
-      orderBy: { field: 'createdAt', dir: 'desc' },
+      where: [{ field: 'treasuryAt', op: '>', value: '' }],
+      orderBy: { field: 'treasuryAt', dir: 'desc' },
       limit,
     });
   }
@@ -296,7 +299,7 @@ export class ClassRepo {
       this.store.get<RoundsMeta>(this.path('meta', 'rounds')),
     ]);
     if (!cls) return 0;
-    const meta = metaDoc ?? { lastGenerated: {}, currentTax: {}, recentSalary: [] };
+    const meta: RoundsMeta = metaDoc ?? { lastGenerated: {}, currentTax: {}, recentSalary: [] };
     let created = 0;
     for (const s of schedules) {
       if (s.purpose !== 'salary' && s.purpose !== 'tax') continue;
@@ -348,7 +351,7 @@ export class ClassRepo {
     return this.store.transaction(async (tx) => {
       const existing = await tx.get<RoundDoc>(this.path('rounds', rid));
       if (existing) return false;
-      const meta = (await tx.get<RoundsMeta>(this.path('meta', 'rounds'))) ?? { lastGenerated: {}, currentTax: {}, recentSalary: [] };
+      const meta: RoundsMeta = (await tx.get<RoundsMeta>(this.path('meta', 'rounds'))) ?? { lastGenerated: {}, currentTax: {}, recentSalary: [] };
       let prev: WithId<RoundDoc> | null = null;
       if (purpose === 'tax' && taxId && meta.currentTax?.[taxId]) {
         prev = await tx.get<RoundDoc>(this.path('rounds', meta.currentTax[taxId]));

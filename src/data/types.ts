@@ -171,6 +171,8 @@ export interface LedgerEntry {
   date: ISODate;
   createdBy: Actor;
   createdAt: string;
+  /** 나라 금고 기록이면 createdAt과 같은 값, 아니면 null(금고 기록만 골라 읽기용) */
+  treasuryAt: string | null;
   /** 취소 기록이면 취소한 원래 기록 ID */
   reversalOf: string | null;
 }

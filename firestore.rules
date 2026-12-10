@@ -1,0 +1,64 @@
+rules_version = '2';
+
+// ClassMoney 보안 규칙 1차 (docs/DATA_MODEL.md 7장)
+// - 학급 문서는 그 학급의 members만 읽습니다.
+// - 설정 변경·지출 입력·승인은 교사(학급 소유자)만 합니다.
+// - 학급 기기는 국세청·은행 기록에 필요한 문서만 만들고 고칩니다.
+// - 장부(ledger)는 만들기만 되고, 고치기·지우기는 누구도 못 합니다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function classPath(c) {
+      return /databases/$(database)/documents/classes/$(c);
+    }
+    function memberPath(c) {
+      return /databases/$(database)/documents/classes/$(c)/members/$(request.auth.uid);
+    }
+    function isOwner(c) {
+      return signedIn() && get(classPath(c)).data.ownerUid == request.auth.uid;
+    }
+    function isMember(c) {
+      return signedIn() && exists(memberPath(c));
+    }
+    function isBoard(c) {
+      return isMember(c) && get(memberPath(c)).data.role == 'board';
+    }
+
+    // 로그인한 사람이 어느 학급의 누구인지
+    match /accounts/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn()
+        && isOwner(request.resource.data.classId)
+        && ((request.auth.uid == uid && request.resource.data.role == 'teacher')
+            || request.resource.data.role == 'board');
+      allow delete: if signedIn() && isOwner(resource.data.classId);
+      allow update: if false;
+    }
+
+    match /classes/{c} {
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow read: if signedIn() && (resource.data.ownerUid == request.auth.uid || isMember(c));
+      allow update: if signedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid;
+      allow delete: if false;
+
+      // 장부: 만들기만
+      match /ledger/{id} {
+        allow read: if isMember(c);
+        allow create: if isOwner(c) || isBoard(c);
+        allow update, delete: if false;
+      }
+
+      match /{coll}/{id} {
+        allow read: if isMember(c);
+        allow write: if coll != 'ledger' && isOwner(c);
+        allow create, update: if isBoard(c)
+          && coll in ['rounds', 'arrears', 'treasury', 'summaries', 'bankAccounts', 'meta'];
+      }
+    }
+  }
+}

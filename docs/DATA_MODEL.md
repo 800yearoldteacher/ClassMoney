@@ -1,13 +1,14 @@
 # ClassMoney 데이터 구조와 계산 규칙
 
-> 초안입니다. 구현하면서 바꿀 때는 이 문서도 함께 고칩니다.
+> 구현하면서 바꿀 때는 이 문서도 함께 고칩니다. 코드의 정확한 모양은 `src/data/types.ts`가 기준입니다.
+> 2026-12-10 1차 구현 반영: 회차 항목을 맵으로, 회차 색인 문서(meta/rounds), 로그인 색인(accounts), 체납의 월급 정산, 연체료 반올림 범위, 쉬는 기간.
 
 ## 1. 로그인과 역할
 
 | 역할 | 로그인 방식 | 비고 |
 |---|---|---|
 | 교사 | Google 로그인 | 학급을 만들고 소유 |
-| 학급 기기 | 이메일/비밀번호(자동 생성 계정) | 교사가 '학급 기기 연결'로 만들고, 기기에서 한 번 로그인해 둠 |
+| 학급 기기 | 이메일/비밀번호(자동 생성 계정) | 교사가 '학급 기기 연결'로 만들고(`b-xxxxxx@devices.classmoney.app`), 기기에서 한 번 로그인해 둠. 교사 로그인이 풀리지 않게 두 번째 Firebase 앱 인스턴스로 계정을 만듦 |
 | 학생 | 이메일/비밀번호(가상 이메일) | `{학급코드}-{번호}@students.classmoney.app` 형태의 가상 주소, 실제 메일 아님 |
 
 - Firebase 비밀번호는 최소 6자입니다. 학생 PIN(4자리)은 `PIN + 학급별 고정 문자열`로 만들어 비밀번호로 씁니다.
@@ -17,62 +18,72 @@
 ## 2. 컬렉션 구조
 
 ```
-teachers/{uid}
-  displayName, classIds[]
+accounts/{uid}                                   // 로그인한 사람 → 학급(로그인 직후 한 번 읽음)
+  classId, role("teacher"|"board"|"student"), label
 
 classes/{classId}
   name("25나라"), currency("도토리"), denominations[5,10,50,100], minUnit(5),
   rounding("half_up"|"up"|"down"), mode("physical"|"digital"),
-  ownerUid, classCode, studentCount, teacherLockHash, createdAt
+  ownerUid, classCode, studentCount, teacherLockHash, createdAt,
+  currencyIcon, lateFeeScope("total"|"perItem"), pauses[{start, end, memo}]   // 쉬는 기간
 
 classes/{classId}/members/{uid}
-  role("teacher"|"board"|"student"), slotNo?, moduleRoles[]
+  role("teacher"|"board"|"student"), slotNo?, moduleRoles[], label, createdAt
 
 classes/{classId}/slots/{slotNo}
-  nickname, uid?, status("empty"|"pending"|"active"), jobId?, joinedAt
+  no, nickname, uid?, status("empty"|"pending"|"active"), jobId?
 
 classes/{classId}/jobs/{jobId}
-  name, capacity, duty, qualification, salary, moduleIds[], order
+  name, icon, capacity, duty, qualification, salary, order      // 모듈 연결은 modules.jobIds 한 곳에서만
 
-classes/{classId}/modules/{moduleId}
+classes/{classId}/modules/{moduleId}             // moduleId = type(모듈 종류당 하나)
   type("tax"|"bank"|"treasury"|"payroll"|"snack"|"rent"|"worklog"|"seats"|"stock"),
-  label, icon, placement("board"|"student"|"both"|"off"), jobIds[]
+  label, icon, placement("board"|"student"|"both"|"off"), jobIds[], order
 
 classes/{classId}/schedules/{scheduleId}
   kind("daily"|"weekly"|"biweekly"|"monthly"|"everyNDays"|"manual"),
-  weekday?, dayOfMonth?, n?, startDate, purpose("salary"|"tax"|"rent"|"savings"|"unemployment")
+  weekday?, dayOfMonth?, n?, startDate, weekdaysOnly?(daily), purpose("salary"|"tax"|"rent"|"savings"|"unemployment")
 
 classes/{classId}/taxes/{taxId}
   name, base("salary"|"seatOwned"|"flat"), method("rate"|"flat"), value, scheduleId,
   lateFeePolicyId?   // 없으면 연체료 없음
 
 classes/{classId}/interestPolicies/{policyId}   // 연체료·예적금 공용
-  method("rate"|"flatPerPeriod"|"flatOnce"), rate?, amount?, compounding("simple"|"compound"),
+  name, method("rate"|"flatPerPeriod"|"flatOnce"), ratePercent?, amount?, compounding("simple"|"compound"),
   periodUnit("day"|"week"|"month")
 
-classes/{classId}/rounds/{roundId}               // 회차(멱등 처리 기준)
-  purpose("salary"|"tax"|"rent"), scheduleId, dueDate, createdAt, closedAt?
-classes/{classId}/rounds/{roundId}/items/{slotNo}
-  amountDue, status("due"|"paid"|"arrears"), paidAt?, paidBy?(uid)
+classes/{classId}/rounds/{roundId}               // 회차(멱등 처리 기준). 학생 항목은 맵으로 한 문서에(읽기 1회)
+  purpose("salary"|"tax"|"rent"), scheduleId, taxId?, dueDate, createdAt, closedAt?,
+  items{ slotNo: { amount, status("due"|"paid"|"arrears"), at?, by?, ledgerId? } },
+  payout?{ processedAt, processedBy, asOf, lines{slotNo: {gross, arrearsIds[], principal, lateFee, net}}, ledgerIds[], entries[] }  // 월급 지급 완료
 
-classes/{classId}/arrears/{arrearsId}            // 체납
-  slotNo, sourceRoundId, principal, policyId?, since, settledAt?
+classes/{classId}/meta/rounds                    // 회차 색인(큰 조회 없이 현재 회차 찾기)
+  lastGenerated{scheduleId: date}, currentTax{taxId: roundId}, recentSalary[roundId](최근 30개)
+
+classes/{classId}/arrears/{sourceRoundId}_{slotNo}   // 체납(ID 고정 → 자동 체납과 '못 냄'이 겹쳐도 한 건)
+  slotNo, sourceRoundId, taxId, principal, policyId?, since(=회차 납부일), createdBy, createdAt,
+  settledAt?, settledRoundId?(월급에서 뗀 회차), cancelledAt?(국세청 판에서 되돌림)
 
 classes/{classId}/ledger/{entryId}               // 원장: 수정·삭제 금지, 취소는 reversalOf로
-  type, amount, from("treasury"|"slot:3"|"issue"|"external"),
-  to(...), refType?, refId?, createdBy, createdAt, reversalOf?
+  type, amount, from("treasury"|"slot:3"|"issue"|"external"|"bank"),
+  to(...), bucket("treasury"|"bank"|"payroll"), refType?, refId?, memo, date,
+  createdBy("teacher"|"slot:3"|"auto"), createdAt, treasuryAt?(금고 기록만), reversalOf?
 
 classes/{classId}/treasury/summary               // 요약 문서(실시간 구독용)
   income, expense, balance, updatedAt
+classes/{classId}/summaries/bank                 // 발행된 이자 합계
+  issuedInterest, updatedAt
 
 classes/{classId}/bankProducts/{productId}
-  kind("deposit"|"savings"), name, termPeriods, periodUnit("week"),
-  rate, compounding, minAmount?, maxAmount?, installment?, installmentRange?, scheduleId?, active
+  kind("deposit"|"savings"), name, icon, termPeriods, periodUnit("day"|"week"|"month"),
+  ratePercent, compounding, minAmount?, maxAmount?(예금), installmentMin?, installmentMax?(적금, 같으면 고정),
+  installmentDayMode("sameWeekday"|"fixedWeekday"), installmentWeekday?, active, order
 
 classes/{classId}/bankAccounts/{accountId}
-  slotNo, productId, kind, openedBy, openedAt, maturityDate,
-  principal(예금), installments[{n, dueDate, paid, amount, paidAt}](적금),
-  autopay(bool), status("open"|"matured"|"closedEarly"|"paidOut"), payout?, interest?
+  slotNo, productId, product{가입 당시 조건 복사}, openedBy, openedAt, startDate, maturityDate,
+  principal(예금), installments[{n, dueDate, paid, amount, paidAt, by, ledgerId}](적금),
+  depositLedgerId?, status("open"|"paidOut"|"closedEarly"|"cancelled"),
+  payout?{principal, interest, at, by, early, ledgerIds[]}     // autopay는 3단계(디지털 모드)에서 추가
 
 classes/{classId}/wallets/{slotNo}               // 디지털 모드 전용 잔액
   balance, updatedAt
@@ -104,7 +115,15 @@ classes/{classId}/summaries/board                // 학급용 화면이 구독�
 ## 3. 주기 작업 처리 (서버 예약 실행 없음)
 
 - 교사용·학급용 화면이 열리면 `schedules`를 보고 **오늘까지 생겨야 하는 회차**를 계산합니다.
-- 회차 ID는 `{purpose}-{scheduleId}-{YYYY-MM-DD}`로 고정합니다. 이미 있으면 다시 만들지 않습니다(트랜잭션으로 중복 방지).
+- 회차 ID는 `{purpose}-{scheduleId}-{YYYY-MM-DD}`로 고정합니다(세금은 purpose 자리에 `tax_{taxId}`). 이미 있으면 다시 만들지 않습니다(트랜잭션으로 중복 방지).
+- 처음 열 때 최대 56일 전까지만 거슬러 올라가 만들고, 쉬는 기간(`pauses`)의 날짜는 건너뜁니다.
+- 새 세금 회차가 생기면 지난 세금 회차를 닫고, 아무 표시도 없던 학생은 자동 체납(`createdBy: "auto"`)으로 넘깁니다.
+- 주기를 바꾸면 `lastGenerated`를 어제로 돌려 오늘 회차부터 다시 계산합니다.
+
+### 3.1 월급날 체납 정산(실물 모드)
+- 국세청은 이번 회차 납부/못 냄만 표시하고, 체납은 월급날 정산표에서 뗍니다.
+- 오래된 체납부터 한 건씩 통째로, 월급 안에 들어가는 만큼만 뗍니다(`chooseArrearsDeduction`). 연체료 기준일은 월급 회차 날짜입니다.
+- '지급 완료 처리' 때 장부: 월급 `issue → slot`, 밀린 세금·연체료 `slot → treasury`. '지급 취소'는 같은 금액의 취소 기록을 남기고 체납을 다시 엽니다.
 - 디지털 모드의 월급 입금, 원천징수, 적금 자동이체도 같은 방식으로 처리합니다.
 - 날짜 계산은 항상 `Asia/Seoul` 기준입니다.
 
@@ -135,7 +154,8 @@ roundToUnit(x, minUnit, mode):
   `이자 = Σ (낸 회차만) a_k × r × (n − k + 1)`. 미납 회차는 합계에서 빠집니다.
   복리를 고르면 각 회차에 `a_k × ((1 + r)^(n − k + 1) − 1)`을 씁니다.
 - **중도 해지**: 이자 0, 낸 원금만 돌려줍니다.
-- **연체료**: 체납 원금 P, 체납 시작일부터 지난 기간 수 p(정책의 기간 단위로 내림)에 위 표를 적용합니다.
+- **연체료**: 체납 원금 P, 체납 시작일부터 지난 기간 수 p(정책의 기간 단위: 일·주·월, 내림. 월은 달력 기준)에 위 표를 적용합니다.
+  체납이 여러 건이면 학급 설정 `lateFeeScope`에 따라 **학생별 합계로 한 번만**(total) 또는 **한 건마다 따로**(perItem) 반올림합니다.
 - 결과는 최소 단위로 반올림합니다. 작은 금액은 반올림 때문에 0이 되거나 커질 수 있으므로, 설정 화면에 미리보기를 보여 줍니다.
 
 ## 6. 권종 나누기 (월급날 정산표)
@@ -148,6 +168,8 @@ roundToUnit(x, minUnit, mode):
 - 학급 문서는 해당 학급의 `members`만 읽을 수 있습니다.
 - 설정 변경, 지출 입력, 승인은 교사만 할 수 있습니다.
 - 학급 기기와 담당 직업 학생은 자기 모듈의 '기록 추가'만 할 수 있습니다(예: 국세청 → 회차 항목의 status 변경).
+  1차 규칙(`firestore.rules`): 학급 기기는 rounds·arrears·treasury·summaries·bankAccounts·meta의 만들기·고치기와 ledger 만들기만 허용합니다.
+  학급 기기에서는 판에 들어갈 때 고른 담당 학생을 `createdBy`에 남깁니다(학생 개인 인증은 3단계).
 - 학생은 자기 `wallets`, `bankAccounts`, 자기 관련 `ledger`만 읽습니다.
 - `ledger`는 생성만 허용하고, 수정·삭제는 막습니다.
 - 학생 송금은 허용된 목적(`rent`)과 계약 상대에게만 허용합니다.

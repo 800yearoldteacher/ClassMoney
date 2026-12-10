@@ -37,7 +37,7 @@
 8. **교실 환경**: 전자칠판·교실 PC·안드로이드 태블릿에서 터치와 마우스를 모두 지원합니다. 저학년 화면은 큰 버튼, 적은 글자, 그림과 소리 피드백, '되돌리기'를 기본으로 합니다.
 9. **자유 송금 금지**: 학생끼리 돈을 보내는 기능은 교사가 허용한 목적(예: 임대료)만 엽니다.
 
-## 기술 스택 (권장안 — 첫 작업에서 사용자 승인 후 확정)
+## 기술 스택 (2026-12-10 확정)
 
 - Vite + React + TypeScript
 - Firebase JS SDK(모듈 방식): Authentication, Cloud Firestore(서울 리전 `asia-northeast3`, 오프라인 캐시 사용)
@@ -46,7 +46,7 @@
 - 테스트: Vitest(특히 `src/domain/`의 돈 계산)
 - 스타일: CSS 변수 기반, 외부 UI 라이브러리는 최소화
 
-## 폴더 구조 (예정)
+## 폴더 구조
 
 ```
 src/
@@ -61,4 +61,14 @@ docs/           기획 문서
 
 ## 명령어
 
-(스캐폴딩 후 실제 명령으로 채웁니다: 개발 서버, 테스트, 빌드)
+| 하는 일 | 명령 |
+|---|---|
+| 개발 서버(http://localhost:5173/ClassMoney/) | `npm run dev` |
+| 테스트(돈 계산·저장소) | `npm test` |
+| 형식 검사 | `npm run typecheck` |
+| 배포용 빌드(`dist/`) | `npm run build` |
+
+- `main`에 올리면 GitHub Actions(`.github/workflows/deploy.yml`)가 테스트 → 빌드 → GitHub Pages 배포를 합니다.
+- `src/data/firebaseConfig.ts`가 비어 있으면 시험판(브라우저 저장소), 값이 있으면 Firestore로 동작합니다.
+- 보안 규칙은 `firestore.rules`. 바꾸면 Firebase 콘솔 → Firestore → 규칙에 다시 붙여 넣거나 `npx firebase-tools deploy --only firestore:rules`로 올립니다.
+- 그림은 `src/ui/icons.tsx` 한곳에서 관리합니다(이미지는 `public/images/`, 앱 아이콘은 `public/app-icons/icon-1~3.png`).
