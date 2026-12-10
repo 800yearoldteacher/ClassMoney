@@ -9,10 +9,24 @@ import { useSession } from './session';
 export function AuthGate({ mode, children }: { mode: 'teacher' | 'board'; children: ReactNode }) {
   const { backend, user, account, loading, error } = useSession();
   if (error) {
+    const permission = /permission/i.test(error);
     return (
-      <div className="page">
-        <div className="notice error">문제가 생겼습니다: {error}</div>
-      </div>
+      <Centered>
+        <h2>문제가 생겼습니다</h2>
+        {permission ? (
+          <div className="notice" style={{ textAlign: 'left' }}>
+            데이터베이스가 읽기를 막았습니다. 대부분 <b>Firebase 보안 규칙이 아직 게시되지 않은 경우</b>입니다. Firebase 콘솔 → Firestore Database → <b>규칙</b> 탭에
+            <code> firestore.rules </code>내용을 붙여 넣고 <b>게시</b>한 뒤, 1분쯤 지나 '다시 시도'를 눌러 주세요.
+          </div>
+        ) : null}
+        <p className="small muted">{error}</p>
+        <div className="row" style={{ justifyContent: 'center' }}>
+          <button className="btn primary" onClick={() => location.reload()}>
+            다시 시도
+          </button>
+          <SignOutButton />
+        </div>
+      </Centered>
     );
   }
   if (loading || !backend) return <Loading />;

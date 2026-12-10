@@ -34,6 +34,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!backend) return;
     return backend.auth.onChange((u) => {
+      setError(null);
       setUser(u);
       setAccount(undefined);
     });
