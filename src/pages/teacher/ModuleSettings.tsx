@@ -52,7 +52,7 @@ function ModuleRow({ mod, jobs }: { mod: WithId<ModuleDoc>; jobs: WithId<Job>[] 
           />
         </label>
         <span className="badge">{MODULE_TYPE_LABELS[mod.type]}</span>
-        {notReady && <span className="badge wait">준비 중(1-B단계)</span>}
+        {notReady && <span className="badge wait">준비 중</span>}
         <span className="spacer" />
         {teacherOnly ? (
           <span className="muted small">교사용 화면 전용</span>
@@ -69,7 +69,7 @@ function ModuleRow({ mod, jobs }: { mod: WithId<ModuleDoc>; jobs: WithId<Job>[] 
           </label>
         )}
       </div>
-      {!teacherOnly && mod.type !== 'treasury' && (
+      {!teacherOnly && mod.type !== 'treasury' && mod.type !== 'seats' && (
         <div style={{ marginTop: '0.8em' }}>
           <div className="small" style={{ fontWeight: 700, marginBottom: '0.3em' }}>
             담당 직업
@@ -95,6 +95,7 @@ function ModuleRow({ mod, jobs }: { mod: WithId<ModuleDoc>; jobs: WithId<Job>[] 
         </div>
       )}
       {mod.type === 'treasury' && <p className="muted small" style={{ marginBottom: 0 }}>나라 금고 판은 보기 전용입니다. 지출은 교사용 화면에서 입력합니다.</p>}
+      {mod.type === 'seats' && <p className="muted small" style={{ marginBottom: 0 }}>자리 판은 보기 전용입니다. 배치·주인·세입자는 교사용 → 자리에서 정합니다.</p>}
     </div>
   );
 }

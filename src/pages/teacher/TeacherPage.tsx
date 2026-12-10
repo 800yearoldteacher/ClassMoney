@@ -8,15 +8,32 @@ import { TaxSettings } from '../../modules/tax/TaxSettings';
 import { TreasuryTeacher } from '../../modules/treasury/TreasuryTeacher';
 import { Loading } from '../../ui/components';
 import { Icon, UiIcon, type UiIconName } from '../../ui/icons';
+import { RentTeacher } from '../../modules/rent/RentTeacher';
+import { SeatsTeacher } from '../../modules/seats/SeatsTeacher';
+import { SnackTeacher } from '../../modules/snack/SnackTeacher';
+import { WorklogTeacher } from '../../modules/worklog/WorklogTeacher';
+import type { ModuleType } from '../../data/types';
 import { ClassSettings } from './ClassSettings';
 import { DevicesPage } from './DevicesPage';
 import { ModuleSettings } from './ModuleSettings';
 import { StudentsJobs } from './StudentsJobs';
 
-const NAV = [
-  { to: 'payroll', icon: 'navPayroll' as UiIconName, label: '월급날 정산표' },
-  { to: 'treasury', icon: 'navTreasury' as UiIconName, label: '나라 금고' },
-  { to: 'bank', icon: 'navBank' as UiIconName, label: '은행' },
+interface NavItem {
+  to: string;
+  icon: UiIconName;
+  label: string;
+  /** 모듈 메뉴면 모듈 설정의 이름·그림을 씁니다(이름은 모두 설정값). */
+  module?: ModuleType;
+}
+
+const NAV: NavItem[] = [
+  { to: 'payroll', icon: 'navPayroll', label: '월급날 정산표', module: 'payroll' },
+  { to: 'treasury', icon: 'navTreasury', label: '나라 금고', module: 'treasury' },
+  { to: 'bank', icon: 'navBank', label: '은행', module: 'bank' },
+  { to: 'snack', icon: 'navSnack', label: '간식소', module: 'snack' },
+  { to: 'seats', icon: 'navSeats', label: '자리', module: 'seats' },
+  { to: 'rent', icon: 'navRent', label: '임대료', module: 'rent' },
+  { to: 'worklog', icon: 'navWorklog', label: '업무 체크', module: 'worklog' },
   { to: 'students', icon: 'navStudents' as UiIconName, label: '학생·직업' },
   { to: 'tax', icon: 'navTax' as UiIconName, label: '세금·월급 주기' },
   { to: 'modules', icon: 'navModules' as UiIconName, label: '모듈' },
@@ -52,12 +69,15 @@ function TeacherShell() {
       </header>
       <div className="teacher-layout">
         <nav className="side-nav" aria-label="교사 메뉴">
-          {NAV.map((n) => (
-            <NavLink key={n.to} to={`/teacher/${n.to}`} className={({ isActive }) => (isActive ? 'active' : '')}>
-              <UiIcon name={n.icon} />
-              {n.label}
-            </NavLink>
-          ))}
+          {NAV.map((n) => {
+            const mod = n.module ? data.modules.find((m) => m.type === n.module) : undefined;
+            return (
+              <NavLink key={n.to} to={`/teacher/${n.to}`} className={({ isActive }) => (isActive ? 'active' : '')}>
+                {mod ? <Icon value={mod.icon} /> : <UiIcon name={n.icon} />}
+                {mod?.label ?? n.label}
+              </NavLink>
+            );
+          })}
         </nav>
         <main className="teacher-main">
           <Routes>
@@ -65,6 +85,10 @@ function TeacherShell() {
             <Route path="payroll" element={<PayrollPage data={data} />} />
             <Route path="treasury" element={<TreasuryTeacher data={data} />} />
             <Route path="bank" element={<BankTeacher data={data} />} />
+            <Route path="snack" element={<SnackTeacher data={data} />} />
+            <Route path="seats" element={<SeatsTeacher data={data} />} />
+            <Route path="rent" element={<RentTeacher data={data} />} />
+            <Route path="worklog" element={<WorklogTeacher data={data} />} />
             <Route path="students" element={<StudentsJobs data={data} />} />
             <Route path="tax" element={<TaxSettings data={data} />} />
             <Route path="modules" element={<ModuleSettings data={data} />} />

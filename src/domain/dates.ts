@@ -136,3 +136,22 @@ export function formatKoreanDate(d: ISODate, withWeekday = true): string {
   const [, m, day] = d.split('-').map(Number);
   return `${m}월 ${day}일${withWeekday ? `(${weekdayName(weekdayOf(d))})` : ''}`;
 }
+
+const seoulTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Seoul',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** 지금 한국 시각 'HH:MM' */
+export function nowSeoulTime(now: Date = new Date()): string {
+  return seoulTimeFormatter.format(now);
+}
+
+/** from부터 to까지(둘 다 포함) 날짜 목록 */
+export function datesBetween(from: ISODate, to: ISODate): ISODate[] {
+  const out: ISODate[] = [];
+  for (let d = from; d <= to && out.length < 400; d = addDays(d, 1)) out.push(d);
+  return out;
+}

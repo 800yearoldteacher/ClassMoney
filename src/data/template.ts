@@ -58,8 +58,8 @@ export const STARTER_TEMPLATE: ClassTemplate = {
   ],
 };
 
-/** 아직 만들지 않은 모듈(1-B단계 이후) */
-export const MODULES_NOT_READY: ModuleType[] = ['snack', 'rent', 'worklog', 'seats', 'stock'];
+/** 아직 만들지 않은 모듈(4단계) */
+export const MODULES_NOT_READY: ModuleType[] = ['stock'];
 
 export const MODULE_TYPE_LABELS: Record<ModuleType, string> = {
   tax: '세금(국세청)',

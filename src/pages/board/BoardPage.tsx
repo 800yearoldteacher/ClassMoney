@@ -9,6 +9,10 @@ import { MODULES_NOT_READY } from '../../data/template';
 import type { Actor, ModuleDoc } from '../../data/types';
 import type { WithId } from '../../data/store';
 import { BankBoard } from '../../modules/bank/BankBoard';
+import { RentBoard } from '../../modules/rent/RentBoard';
+import { SeatsBoard } from '../../modules/seats/SeatsBoard';
+import { SnackBoard } from '../../modules/snack/SnackBoard';
+import { WorklogBoard } from '../../modules/worklog/WorklogBoard';
 import { TaxBoard } from '../../modules/tax/TaxBoard';
 import { TreasuryBoard } from '../../modules/treasury/TreasuryBoard';
 import { Loading, LockPad, Modal } from '../../ui/components';
@@ -106,7 +110,8 @@ function ModuleScreen({ data }: { data: ClassData }) {
       </div>
     );
   }
-  const needsOperator = mod.type !== 'treasury';
+  // 나라 금고·자리 판은 보기 전용이라 담당 학생을 고르지 않습니다.
+  const needsOperator = mod.type !== 'treasury' && mod.type !== 'seats';
   const operatorName =
     actor === 'teacher' ? '선생님' : actor?.startsWith('slot:') ? `${actor.slice(5)}번 ${data.slotMap.get(Number(actor.slice(5)))?.nickname ?? ''}` : '';
   return (
@@ -134,6 +139,14 @@ function ModuleScreen({ data }: { data: ClassData }) {
           <BankBoard data={data} actor={actor!} />
         ) : mod.type === 'treasury' ? (
           <TreasuryBoard data={data} />
+        ) : mod.type === 'snack' ? (
+          <SnackBoard data={data} actor={actor!} />
+        ) : mod.type === 'worklog' ? (
+          <WorklogBoard data={data} actor={actor!} />
+        ) : mod.type === 'rent' ? (
+          <RentBoard data={data} actor={actor!} />
+        ) : mod.type === 'seats' ? (
+          <SeatsBoard data={data} />
         ) : null}
       </div>
     </>

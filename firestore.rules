@@ -3,7 +3,8 @@ rules_version = '2';
 // ClassMoney 보안 규칙 1차 (docs/DATA_MODEL.md 7장)
 // - 학급 문서는 그 학급의 members만 읽습니다.
 // - 설정 변경·지출 입력·승인은 교사(학급 소유자)만 합니다.
-// - 학급 기기는 국세청·은행 기록에 필요한 문서만 만들고 고칩니다.
+// - 학급 기기는 국세청·은행·간식소·임대료·업무 체크 기록에 필요한 문서만 만들고 고칩니다.
+// - 학급 설정(config), 자리 배치(seatMap), 간식소 설정은 교사만 바꿉니다.
 // - 장부(ledger)는 만들기만 되고, 고치기·지우기는 누구도 못 합니다.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -53,11 +54,29 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      // 간식소 물건: 학급 기기는 새로 등록하고, 판매로 재고만 바꿀 수 있습니다(바꾸기는 승인 대기함을 거침).
+      match /snackItems/{id} {
+        allow create: if isBoard(c);
+        allow update: if isBoard(c)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'updatedAt']);
+      }
+
+      // 간식 바꾸기 요청: 학급 기기는 '대기' 상태로만 만듭니다(승인은 교사).
+      match /snackChanges/{id} {
+        allow create: if isBoard(c) && request.resource.data.status == 'pending';
+      }
+
+      // 간식 요청: 학급 기기는 '요청함' 상태로만 만듭니다(상태 바꾸기는 교사).
+      match /snackOrders/{id} {
+        allow create: if isBoard(c) && request.resource.data.status == 'requested';
+      }
+
       match /{coll}/{id} {
         allow read: if isMember(c);
         allow write: if coll != 'ledger' && isOwner(c);
         allow create, update: if isBoard(c)
-          && coll in ['rounds', 'arrears', 'treasury', 'summaries', 'bankAccounts', 'meta'];
+          && coll in ['rounds', 'arrears', 'treasury', 'summaries', 'bankAccounts', 'meta',
+                      'worklog', 'snackSales', 'snackDays'];
       }
     }
   }

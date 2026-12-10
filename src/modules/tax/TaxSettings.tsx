@@ -98,7 +98,7 @@ function TaxPanel({ tax, cls }: { tax: WithId<TaxDoc>; cls: ClassDoc }) {
   );
 }
 
-function SchedulePanel({ title, schedule, cls, taxId }: { title: string; schedule: WithId<ScheduleDoc>; cls: ClassDoc; taxId?: string }) {
+export function SchedulePanel({ title, schedule, cls, taxId }: { title: string; schedule: WithId<ScheduleDoc>; cls: ClassDoc; taxId?: string }) {
   const repo = useRepo();
   const toast = useToast();
   const { busy, run } = useAction();
@@ -169,7 +169,7 @@ function SchedulePanel({ title, schedule, cls, taxId }: { title: string; schedul
           onClick={() => {
             if (!confirm(`오늘(${formatKoreanDate(today)}) 회차를 직접 만듭니다. 이미 있으면 그대로 둡니다.`)) return;
             void run(async () => {
-              const made = await repo.createRound(schedule.purpose === 'salary' ? 'salary' : 'tax', schedule.id, taxId ?? null, today);
+              const made = await repo.createRound(schedule.purpose === 'salary' || schedule.purpose === 'rent' ? schedule.purpose : 'tax', schedule.id, taxId ?? null, today);
               toast.done(made ? '오늘 회차를 만들었습니다.' : '오늘 회차가 이미 있습니다.');
             });
           }}

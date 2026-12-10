@@ -3,6 +3,7 @@ import { addDays, maxDate, todaySeoul, type ISODate } from '../domain/dates';
 import { depositInterest, savingsInterest } from '../domain/interest';
 import { computeTax } from '../domain/payroll';
 import { depositMaturityDate, installmentDates, installmentState, savingsMaturityDate } from '../domain/savings';
+import { seatRent } from '../domain/seats';
 import { occurrences, roundId as makeRoundId } from '../domain/schedule';
 import type { DocStore, Tx, WithId } from './store';
 import type { ClassTemplate } from './template';
@@ -26,6 +27,7 @@ import type {
   RoundItemStatus,
   RoundsMeta,
   ScheduleDoc,
+  SeatMapDoc,
   Slot,
   TaxDoc,
   TreasurySummary,
@@ -52,7 +54,7 @@ export function makeClassCode(): string {
   return s;
 }
 
-type LedgerInput = Omit<LedgerEntry, 'createdAt' | 'treasuryAt' | 'reversalOf' | 'refType' | 'refId' | 'memo' | 'date'> &
+export type LedgerInput = Omit<LedgerEntry, 'createdAt' | 'treasuryAt' | 'reversalOf' | 'refType' | 'refId' | 'memo' | 'date'> &
   Partial<Pick<LedgerEntry, 'refType' | 'refId' | 'memo' | 'date' | 'reversalOf'>>;
 
 export interface PayoutPreview {
@@ -237,7 +239,8 @@ export class ClassRepo {
 
   // ── 장부 ──────────────────────────────────────────────
 
-  private ledgerWrite(tx: Tx, input: LedgerInput): string {
+  /** 장부 기록 하나(트랜잭션 안에서). 모듈 저장소도 이 함수로만 장부를 씁니다. */
+  ledgerWrite(tx: Tx, input: LedgerInput): string {
     const id = this.store.newId();
     const createdAt = nowISO();
     const entry: LedgerEntry = {
@@ -256,7 +259,7 @@ export class ClassRepo {
   }
 
   /** 취소 기록: 원래 기록과 반대 방향으로 같은 금액을 남깁니다. */
-  private reversalWrite(tx: Tx, original: LedgerRef, by: Actor, memo = '취소'): string {
+  reversalWrite(tx: Tx, original: LedgerRef, by: Actor, memo = '취소'): string {
     return this.ledgerWrite(tx, {
       type: 'reversal',
       amount: original.amount,
@@ -269,11 +272,11 @@ export class ClassRepo {
     });
   }
 
-  private async readTreasury(tx: Tx): Promise<TreasurySummary> {
+  async readTreasury(tx: Tx): Promise<TreasurySummary> {
     return (await tx.get<TreasurySummary>(this.path('treasury', 'summary'))) ?? { income: 0, expense: 0, balance: 0, updatedAt: '' };
   }
 
-  private writeTreasury(tx: Tx, cur: TreasurySummary, incomeDelta: number, expenseDelta: number) {
+  writeTreasury(tx: Tx, cur: TreasurySummary, incomeDelta: number, expenseDelta: number) {
     const income = cur.income + incomeDelta;
     const expense = cur.expense + expenseDelta;
     const next: TreasurySummary = { income, expense, balance: income - expense, updatedAt: nowISO() };
@@ -302,15 +305,15 @@ export class ClassRepo {
     const meta: RoundsMeta = metaDoc ?? { lastGenerated: {}, currentTax: {}, recentSalary: [] };
     let created = 0;
     for (const s of schedules) {
-      if (s.purpose !== 'salary' && s.purpose !== 'tax') continue;
+      if (s.purpose !== 'salary' && s.purpose !== 'tax' && s.purpose !== 'rent') continue;
       const last = meta.lastGenerated?.[s.id];
       if (last && last >= today) continue;
       const from = last ? addDays(last, 1) : maxDate(s.startDate, addDays(today, -MAX_BACKFILL_DAYS));
       const dates = occurrences(s, from, today, cls.pauses ?? []);
       const linkedTaxes = s.purpose === 'tax' ? taxes.filter((t) => t.scheduleId === s.id && t.active) : [];
       for (const date of dates) {
-        if (s.purpose === 'salary') {
-          if (await this.createRound('salary', s.id, null, date)) created++;
+        if (s.purpose === 'salary' || s.purpose === 'rent') {
+          if (await this.createRound(s.purpose, s.id, null, date)) created++;
         } else {
           for (const t of linkedTaxes) if (await this.createRound('tax', s.id, t.id, date)) created++;
         }
@@ -320,7 +323,8 @@ export class ClassRepo {
     return created;
   }
 
-  private async buildItems(purpose: 'salary' | 'tax', taxId: string | null): Promise<Record<string, RoundItem>> {
+  private async buildItems(purpose: 'salary' | 'tax' | 'rent', taxId: string | null): Promise<Record<string, RoundItem>> {
+    if (purpose === 'rent') return this.buildRentItems();
     const [cls, slots, jobs, tax] = await Promise.all([
       this.getClass(),
       this.store.list<Slot>(this.path('slots')),
@@ -343,9 +347,25 @@ export class ClassRepo {
     return items;
   }
 
+  /** 임대료 회차 항목: 나라 소유 자리의 세입자마다 그 자리 임대료(여러 자리면 합계) */
+  private async buildRentItems(): Promise<Record<string, RoundItem>> {
+    const [cls, map] = await Promise.all([this.getClass(), this.store.get<SeatMapDoc>(this.path('seatMap', 'main'))]);
+    const items: Record<string, RoundItem> = {};
+    if (!cls || !map) return items;
+    for (const seat of Object.values(map.seats ?? {})) {
+      if (seat.owner !== null || seat.tenant === null) continue;
+      const amount = seatRent(seat, map, cls.minUnit, cls.rounding);
+      if (amount <= 0) continue;
+      const key = String(seat.tenant);
+      const cur = items[key];
+      items[key] = { amount: (cur?.amount ?? 0) + amount, status: 'due', at: null, by: null, ledgerId: null };
+    }
+    return items;
+  }
+
   /** 회차 하나 만들기. 이미 있으면 아무것도 하지 않고 false */
-  async createRound(purpose: 'salary' | 'tax', scheduleId: string, taxId: string | null, date: ISODate): Promise<boolean> {
-    const rid = makeRoundId(purpose === 'tax' ? `tax_${taxId}` : 'salary', scheduleId, date);
+  async createRound(purpose: 'salary' | 'tax' | 'rent', scheduleId: string, taxId: string | null, date: ISODate): Promise<boolean> {
+    const rid = makeRoundId(purpose === 'tax' ? `tax_${taxId}` : purpose, scheduleId, date);
     const items = await this.buildItems(purpose, taxId);
     const tax = taxId ? await this.store.get<TaxDoc>(this.path('taxes', taxId)) : null;
     return this.store.transaction(async (tx) => {
@@ -355,6 +375,9 @@ export class ClassRepo {
       let prev: WithId<RoundDoc> | null = null;
       if (purpose === 'tax' && taxId && meta.currentTax?.[taxId]) {
         prev = await tx.get<RoundDoc>(this.path('rounds', meta.currentTax[taxId]));
+      }
+      if (purpose === 'rent' && meta.currentRent?.[scheduleId]) {
+        prev = await tx.get<RoundDoc>(this.path('rounds', meta.currentRent[scheduleId]));
       }
       // 쓰기 시작
       const round: RoundDoc = {
@@ -382,6 +405,22 @@ export class ClassRepo {
           tx.update(this.path('rounds', prev.id), updates);
         }
         if (!prev || prev.dueDate < date) tx.update(this.path('meta', 'rounds'), { [`currentTax.${taxId}`]: rid });
+      } else if (purpose === 'rent') {
+        if (prev && !prev.closedAt && prev.dueDate < date) {
+          // 지난 임대료 회차를 닫고, 표시가 없던 학생은 '못 냄'으로 남깁니다(임대료 관리에서 나중에 받을 수 있음).
+          const updates: Record<string, unknown> = { closedAt: nowISO() };
+          for (const [slotKey, item] of Object.entries(prev.items)) {
+            if (item.status !== 'due') continue;
+            updates[`items.${slotKey}.status`] = 'arrears';
+            updates[`items.${slotKey}.by`] = 'auto';
+            updates[`items.${slotKey}.at`] = nowISO();
+          }
+          tx.update(this.path('rounds', prev.id), updates);
+        }
+        const updates: Record<string, unknown> = {};
+        if (!prev || prev.dueDate < date) updates[`currentRent.${scheduleId}`] = rid;
+        updates.recentRent = [...(meta.recentRent ?? []).filter((r) => r !== rid), rid].sort((a, b) => a.slice(-10).localeCompare(b.slice(-10))).slice(-30);
+        tx.update(this.path('meta', 'rounds'), updates);
       } else if (purpose === 'salary') {
         const list = [...(meta.recentSalary ?? []).filter((r) => r !== rid), rid].sort((a, b) => a.slice(-10).localeCompare(b.slice(-10))).slice(-30);
         tx.update(this.path('meta', 'rounds'), { recentSalary: list });
@@ -542,7 +581,7 @@ export class ClassRepo {
   /** 나라 금고 기록 취소(지출 잘못 입력 등) */
   async reverseTreasuryEntry(entry: WithId<LedgerEntry>, by: Actor) {
     if (entry.type === 'reversal') throw new AppError('취소 기록은 다시 취소할 수 없습니다.');
-    if (entry.type !== 'expense') throw new AppError('세금·체납 기록은 국세청 판이나 월급날 정산표에서 취소해 주세요.');
+    if (entry.type !== 'expense') throw new AppError('이 기록은 그 기록을 만든 판(국세청·월급날 정산표·간식소·자리·임대료)에서 취소해 주세요.');
     const already = await this.store.list<LedgerEntry>(this.path('ledger'), { where: [{ field: 'reversalOf', op: '==', value: entry.id }] });
     if (already.length) throw new AppError('이미 취소한 기록입니다.');
     await this.store.transaction(async (tx) => {

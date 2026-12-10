@@ -173,3 +173,41 @@ roundToUnit(x, minUnit, mode):
 - 학생은 자기 `wallets`, `bankAccounts`, 자기 관련 `ledger`만 읽습니다.
 - `ledger`는 생성만 허용하고, 수정·삭제는 막습니다.
 - 학생 송금은 허용된 목적(`rent`)과 계약 상대에게만 허용합니다.
+
+## 1-B단계 추가 (2026-12-11)
+
+```
+classes/{classId}/worklog/{YYYY-MM-DD}           // 업무 체크: 하루에 문서 하나
+  date, checks{ slotNo: {by, at} }
+
+classes/{classId}/config/snack                   // 간식소 설정(교사만)
+  windows[{weekday, start, end}], limits[{period("day"|"week"|"window"), scope("total"|"perItem"), max}],
+  revenueTo("treasury"|"operator"|"split"|"record"), treasuryPercent, lowStock
+classes/{classId}/snackItems/{id}                // 학급 기기는 새로 등록 + 재고(stock)만 바꿈
+  name, icon, price, stock, active, order, createdBy, createdAt, updatedAt
+classes/{classId}/snackSales/{id}                // 판매 기록(취소는 cancelledAt 표시, 금고 몫은 장부에 취소 기록)
+  itemId, itemName, icon, price, buyer, date, windowIndex, by, at, treasuryAmount, ledgerId, cancelledAt, cancelledBy
+classes/{classId}/snackDays/{YYYY-MM-DD}         // 하루 판매 요약(구매 제한 확인·판매 판 숫자, 구독 1개)
+  date, count, revenue, buys{slot:{itemId:n}}, wbuys{windowIndex:{slot:{itemId:n}}}
+classes/{classId}/snackChanges/{id}              // 이미 등록한 물건 바꾸기 → 교사 승인 대기함
+  itemId, itemName, before{name,icon,price,stock}, after{...}, by, at, status("pending"|"approved"|"rejected"), decidedAt
+classes/{classId}/snackOrders/{id}               // 간식 요청
+  name, qty, memo, by, at, status("requested"|"planned"|"bought"|"held"), itemId, updatedAt
+
+classes/{classId}/seatMap/main                   // 자리 배치 + 소유·임대·가격(한 문서, 구독 1개)
+  width, height(칸 단위; 책상 = 2 × 1.5칸), teacherDesk("top"|"bottom"),
+  seats{ id: {x, y, no, owner(null=나라), tenant, manualRent, prefCount} },
+  landmarks{ id: {type, label, x, y, w, h, pref} },
+  priceMode("manual"|"survey"), baseRent, perPref, saleMultiplier, showEmpty, updatedAt
+
+classes/{classId}/config/rent                    // includeTreasury, lateFeeOn, lateFeePolicyId
+classes/{classId}/summaries/rent                 // 나라 금고에 넣지 않을 때 따로 모은 임대료: collected
+classes/{classId}/schedules/rent-main            // 임대료 주기(= 임대 계약 기간)
+```
+
+- **간식소 판매**: 재고 −1, 하루 요약 갱신, 매출 설정이 나라 금고(또는 비율)면 `snack_sale` 장부 기록(학생 → 나라 금고). 구매 제한은 하루 요약 문서(주 단위면 그 주의 요약 문서들)로 확인합니다. 선생님은 판매 시간·구매 제한을 넘겨 팔 수 있습니다.
+- **바꾸기 승인**: 승인할 때 `after.stock − before.stock`만큼만 재고를 더하고 빼서, 그사이 판매로 줄어든 재고를 살립니다.
+- **임대료 회차**: `rent-{scheduleId}-{날짜}`. 나라 소유 자리(`owner=null`)에 세입자가 있으면 그 학생 항목(여러 자리면 합계). 새 회차가 생기면 지난 회차의 '안 냄'은 '못 냄'이 되고, 임대료 관리(밀린 임대료)에서 나중에 받습니다. 체납 문서(`arrears`)를 만들지 않으므로 **월급에서 떼지 않습니다**. 연체료를 켜면 늦게 받을 때 연체료(`rent_late_fee`)를 함께 기록합니다.
+- **임대료 장부 칸**: '나라 금고 포함'이면 `treasury`(금고 수입), 아니면 `rent`(따로 모음, `summaries/rent`). 항목마다 `bucket`을 남겨, 설정을 바꿔도 취소는 원래 칸에서 합니다.
+- **자리 매매**: 나라 자리를 학생에게 팔면 `seat_sale` 장부 기록(학생 → 나라 금고)과 주인 변경. 학생끼리 매매·임대는 실물 모드에서 기록하지 않습니다.
+- `meta/rounds`에 `currentRent{scheduleId: roundId}`, `recentRent[]`(최근 30개)를 더했습니다.

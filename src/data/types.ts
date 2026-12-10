@@ -4,6 +4,8 @@ import type { Compounding, InterestPolicy, LateFeeRoundingScope } from '../domai
 import type { RoundingMode } from '../domain/money';
 import type { TaxMethod } from '../domain/payroll';
 import type { InstallmentDayMode } from '../domain/savings';
+import type { PriceMode, TeacherDeskSide } from '../domain/seats';
+import type { PurchaseLimit, RevenueTo, SaleWindow } from '../domain/snack';
 import type { ScheduleRule } from '../domain/schedule';
 
 export type ClassMode = 'physical' | 'digital';
@@ -89,6 +91,11 @@ export interface RoundItem {
   by: Actor | null;
   /** 납부 때 만든 장부 기록 ID(되돌리기용) */
   ledgerId: string | null;
+  /** 임대료: 늦게 낼 때 붙은 연체료와 그 장부 기록 */
+  lateFee?: number;
+  lateFeeLedgerId?: string | null;
+  /** 임대료: 납부 기록이 들어간 장부 칸(나라 금고 포함 설정에 따라 다름) */
+  bucket?: LedgerBucket;
 }
 
 export interface PayrollLine {
@@ -128,6 +135,10 @@ export interface RoundsMeta {
   currentTax: Record<string, string>;
   /** 최근 월급 회차(오래된 것부터) */
   recentSalary: string[];
+  /** 임대료 주기별 지금 열려 있는 회차 */
+  currentRent?: Record<string, string>;
+  /** 최근 임대료 회차(오래된 것부터) */
+  recentRent?: string[];
 }
 
 export interface ArrearsDoc {
@@ -153,9 +164,13 @@ export type LedgerType =
   | 'bank_deposit'
   | 'bank_payout'
   | 'bank_interest'
+  | 'snack_sale'
+  | 'seat_sale'
+  | 'rent'
+  | 'rent_late_fee'
   | 'reversal';
 
-export type LedgerBucket = 'treasury' | 'bank' | 'payroll';
+export type LedgerBucket = 'treasury' | 'bank' | 'payroll' | 'rent';
 
 export interface LedgerEntry {
   type: LedgerType;
@@ -259,4 +274,148 @@ export interface MemberDoc {
   moduleRoles: string[];
   label: string;
   createdAt: string;
+}
+
+// ── 업무 체크판 ──────────────────────────────────────────
+
+/** worklog/{날짜}: 하루에 문서 하나 */
+export interface WorklogDay {
+  date: ISODate;
+  /** 키: 학생 번호 */
+  checks: Record<string, { by: Actor; at: string }>;
+}
+
+// ── 간식소 ──────────────────────────────────────────────
+
+/** config/snack */
+export interface SnackConfig {
+  windows: SaleWindow[];
+  limits: PurchaseLimit[];
+  revenueTo: RevenueTo;
+  /** 비율로 나눌 때 나라 금고 몫(%) */
+  treasuryPercent: number;
+  /** 이 개수 이하이면 재고 부족 알림 */
+  lowStock: number;
+}
+
+export interface SnackItem {
+  name: string;
+  icon: string;
+  price: number;
+  stock: number;
+  active: boolean;
+  order: number;
+  createdBy: Actor;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SnackSale {
+  itemId: string;
+  itemName: string;
+  icon: string;
+  price: number;
+  buyer: number;
+  date: ISODate;
+  windowIndex: number | null;
+  by: Actor;
+  at: string;
+  treasuryAmount: number;
+  ledgerId: string | null;
+  cancelledAt: string | null;
+  cancelledBy: Actor | null;
+}
+
+/** snackDays/{날짜}: 그날 판매 요약(구매 제한 확인과 판매 판 숫자용) */
+export interface SnackDay {
+  date: ISODate;
+  count: number;
+  revenue: number;
+  /** 학생 번호 → 품목 → 개수 */
+  buys: Record<string, Record<string, number>>;
+  /** 판매 시간 구간 번호 → 학생 번호 → 품목 → 개수 */
+  wbuys: Record<string, Record<string, Record<string, number>>>;
+}
+
+export type SnackItemFields = Pick<SnackItem, 'name' | 'icon' | 'price' | 'stock'>;
+
+/** 간식소 학생이 이미 등록한 물건을 바꾸려 할 때 쌓이는 승인 대기함 */
+export interface SnackChange {
+  itemId: string;
+  itemName: string;
+  before: SnackItemFields;
+  after: SnackItemFields;
+  by: Actor;
+  at: string;
+  status: 'pending' | 'approved' | 'rejected';
+  decidedAt: string | null;
+}
+
+export type SnackOrderStatus = 'requested' | 'planned' | 'bought' | 'held';
+
+/** 간식 요청: 간식소 학생 → 교사 */
+export interface SnackOrder {
+  name: string;
+  qty: number;
+  memo: string;
+  by: Actor;
+  at: string;
+  status: SnackOrderStatus;
+  itemId: string | null;
+  updatedAt: string;
+}
+
+// ── 자리·임대료 ──────────────────────────────────────────
+
+export interface Seat {
+  x: number;
+  y: number;
+  no: number;
+  /** null이면 나라 소유 */
+  owner: number | null;
+  tenant: number | null;
+  manualRent: number | null;
+  prefCount: number;
+}
+
+export type LandmarkType = 'teacherDesk' | 'tv' | 'frontDoor' | 'backDoor' | 'window' | 'aircon' | 'other';
+
+export interface Landmark {
+  type: LandmarkType;
+  label: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** 선호 강도 −3 ~ +3(자동 가격은 2단계) */
+  pref: number;
+}
+
+/** seatMap/main: 자리 배치와 소유·임대·가격을 한 문서에(구독 1개) */
+export interface SeatMapDoc {
+  width: number;
+  height: number;
+  teacherDesk: TeacherDeskSide;
+  seats: Record<string, Seat>;
+  landmarks: Record<string, Landmark>;
+  priceMode: PriceMode;
+  baseRent: number;
+  perPref: number;
+  saleMultiplier: number;
+  showEmpty: boolean;
+  updatedAt: string;
+}
+
+/** config/rent */
+export interface RentConfig {
+  /** 임대료를 나라 금고(세금)에 포함 */
+  includeTreasury: boolean;
+  lateFeeOn: boolean;
+  lateFeePolicyId: string | null;
+}
+
+export interface RentSummary {
+  /** 나라 금고에 넣지 않을 때 따로 모은 임대료 합계 */
+  collected: number;
+  updatedAt: string;
 }

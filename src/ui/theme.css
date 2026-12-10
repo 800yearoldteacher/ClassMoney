@@ -641,3 +641,98 @@ table.grid tfoot td {
     padding: 3px 5px;
   }
 }
+
+/* ── 자리 배치 ── */
+.seat-map {
+  width: 100%;
+  height: auto;
+  max-height: 78vh;
+  display: block;
+  user-select: none;
+  font-family: var(--font);
+}
+.seat-floor {
+  fill: #fffdf8;
+  stroke: var(--line);
+  stroke-width: 0.06;
+}
+.seat-grid {
+  stroke: #efe6d6;
+  stroke-width: 0.02;
+}
+.seat rect {
+  fill: #fff;
+  stroke: var(--acorn);
+  stroke-width: 0.07;
+}
+.seat.owned rect {
+  fill: var(--paid-soft);
+  stroke: var(--paid);
+}
+.seat.empty rect {
+  fill: #fafafa;
+  stroke: #b9ae9d;
+  stroke-dasharray: 0.18 0.12;
+}
+.seat.selected rect,
+.landmark.selected rect {
+  stroke: var(--focus);
+  stroke-width: 0.14;
+}
+.seat,
+.landmark {
+  cursor: pointer;
+}
+.seat-no {
+  font-size: 0.34px;
+  font-weight: 800;
+  fill: var(--ink-soft);
+}
+.seat-nick {
+  font-size: 0.46px;
+  font-weight: 800;
+  fill: var(--ink);
+}
+.seat-foot {
+  font-size: 0.3px;
+  fill: var(--ink-soft);
+}
+.seat.empty .seat-nick {
+  fill: #a39887;
+  font-weight: 600;
+}
+.landmark rect {
+  fill: var(--paper-2);
+  stroke: #c9bba4;
+  stroke-width: 0.05;
+}
+.landmark-text {
+  font-size: 0.42px;
+  font-weight: 700;
+  fill: var(--ink-soft);
+}
+.seat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1.2em;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+}
+.seat-legend i {
+  display: inline-block;
+  width: 1.4em;
+  height: 0.9em;
+  border-radius: 4px;
+  vertical-align: middle;
+  margin-right: 0.3em;
+  border: 2px solid var(--acorn);
+  background: #fff;
+}
+.seat-legend i.owned {
+  border-color: var(--paid);
+  background: var(--paid-soft);
+}
+.seat-legend i.empty {
+  border: 2px dashed #b9ae9d;
+  background: #fafafa;
+}
