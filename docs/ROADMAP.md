@@ -7,7 +7,7 @@
 - [x] Vite + React + TypeScript 스캐폴딩, 해시 라우팅(`#/teacher`, `#/board`, `#/student`)
 - [x] `src/data` 저장소 인터페이스 + **브라우저 저장소 어댑터**(시험판용)
 - [x] `src/domain` 돈 계산 함수 + Vitest 테스트(반올림, 이자·연체료, 적금 이자, 권종 나누기, 주기 계산)
-- [ ] GitHub Actions로 GitHub Pages 자동 배포 (설정 파일 완료, GitHub `workflow` 권한 승인 후 업로드)
+- [x] GitHub Actions로 GitHub Pages 자동 배포 (https://800yearoldteacher.github.io/ClassMoney/)
 - [x] CLAUDE.md의 '명령어' 칸 채우기
 
 ## 1-A단계: 다음 주 초 교실 사용 목표 (실물 모드)
