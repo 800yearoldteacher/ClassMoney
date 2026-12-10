@@ -137,23 +137,74 @@ export function snap(v: number, step = 0.5): number {
   return Math.round(v / step) * step;
 }
 
-export type PriceMode = 'manual' | 'survey';
+export type PriceMode = 'manual' | 'survey' | 'auto';
+
+/** 자동 계산형에 쓰는 기준물(TV·교탁·문 등): 위치·크기와 선호 강도(−3 ~ +3) */
+export interface PrefLandmark {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  pref: number;
+}
 
 export interface PriceSettings {
   priceMode: PriceMode;
   baseRent: number;
   perPref: number;
   saleMultiplier: number;
+  /** 자동 계산형: 점수 1점당 금액 */
+  perPoint?: number;
+  /** 자동 계산형: 배치도의 기준물과 판 크기 */
+  landmarks?: Record<string, PrefLandmark> | PrefLandmark[];
+  width?: number;
+  height?: number;
 }
 
-/** 자리 임대료: 직접 입력 또는 선호도 조사형(기본 + 선호 1명당 금액 × 인원) */
+/** 자동 계산형에서 '가깝다'로 치는 거리(칸). 판 대각선의 절반, 최소 6칸입니다. */
+export function prefReach(width: number, height: number): number {
+  return Math.max(6, Math.hypot(width, height) / 2);
+}
+
+/** 책상 가운데에서 기준물(네모)까지 가장 가까운 거리(칸) */
+export function distanceToLandmark(seat: { x: number; y: number }, l: PrefLandmark): number {
+  const cx = seat.x + DESK_W / 2;
+  const cy = seat.y + DESK_H / 2;
+  const dx = Math.max(l.x - cx, 0, cx - (l.x + l.w));
+  const dy = Math.max(l.y - cy, 0, cy - (l.y + l.h));
+  return Math.hypot(dx, dy);
+}
+
+/**
+ * 자리 점수: 기준물마다 '선호 강도 × 가까운 정도(붙어 있으면 1, 멀어질수록 0)'를 더합니다.
+ * 소수 첫째 자리까지 둡니다. 예) TV(+2) 바로 앞 → +2점, 뒷문(−2)과 중간 거리 → −1점
+ */
+export function seatScore(seat: { x: number; y: number }, landmarks: readonly PrefLandmark[], width: number, height: number): number {
+  const reach = prefReach(width, height);
+  let score = 0;
+  for (const l of landmarks) {
+    const pref = Math.max(-3, Math.min(3, Math.round(l.pref || 0)));
+    if (!pref) continue;
+    const closeness = Math.max(0, 1 - distanceToLandmark(seat, l) / reach);
+    score += pref * closeness;
+  }
+  return Math.round(score * 10) / 10;
+}
+
+/** 자리 임대료: 직접 입력 / 선호도 조사형(기본 + 선호 1명당 금액 × 인원) / 자동 계산형(기본 + 점수 × 1점당 금액) */
 export function seatRent(
-  seat: { manualRent: number | null; prefCount: number },
+  seat: { manualRent: number | null; prefCount: number; x?: number; y?: number },
   s: PriceSettings,
   minUnit: number,
   rounding: RoundingMode,
 ): number {
-  const raw = s.priceMode === 'manual' ? (seat.manualRent ?? s.baseRent) : s.baseRent + s.perPref * Math.max(0, seat.prefCount || 0);
+  let raw: number;
+  if (s.priceMode === 'manual') raw = seat.manualRent ?? s.baseRent;
+  else if (s.priceMode === 'auto') {
+    const lms = Array.isArray(s.landmarks) ? s.landmarks : Object.values(s.landmarks ?? {});
+    const score = seatScore({ x: seat.x ?? 0, y: seat.y ?? 0 }, lms, s.width ?? 20, s.height ?? 14);
+    raw = s.baseRent + score * (s.perPoint ?? 0);
+  } else raw = s.baseRent + s.perPref * Math.max(0, seat.prefCount || 0);
   return Math.max(0, roundToUnit(raw, minUnit, rounding));
 }
 

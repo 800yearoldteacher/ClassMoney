@@ -8,6 +8,8 @@ import type { ArrearsDoc, InterestPolicyDoc, RoundDoc, RoundsMeta, TaxDoc } from
 import { Money, useAction, useToast } from '../../ui/components';
 import { buildPayrollSheet } from './compute';
 import { Icon } from '../../ui/icons';
+import { printElement } from '../../ui/print';
+import { Payslips } from './Payslips';
 
 export function PayrollPage({ data }: { data: ClassData }) {
   const repo = useRepo();
@@ -77,7 +79,14 @@ export function PayrollPage({ data }: { data: ClassData }) {
             {processed ? <span className="badge paid">지급 완료</span> : <span className="badge wait">지급 전</span>}
             <span className="spacer" />
             <button className="btn" onClick={() => window.print()}>
-              🖨️ 인쇄
+              🖨️ 정산표 인쇄
+            </button>
+            <button
+              className="btn"
+              disabled={sheet.rows.length === 0}
+              onClick={() => printElement(<Payslips cls={cls} dueDate={round.data!.dueDate} rows={sheet.rows.filter((r) => r.line.gross > 0 || r.line.principal > 0)} />, 'portrait')}
+            >
+              🧾 급여명세서 인쇄
             </button>
             {processed ? (
               <button

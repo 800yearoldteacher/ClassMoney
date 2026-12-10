@@ -4,6 +4,7 @@ import { useClassData } from '../../app/classData';
 import { useSession } from '../../app/session';
 import { BankTeacher } from '../../modules/bank/BankTeacher';
 import { PayrollPage } from '../../modules/payroll/PayrollPage';
+import { PrintsPage } from './PrintsPage';
 import { TaxSettings } from '../../modules/tax/TaxSettings';
 import { TreasuryTeacher } from '../../modules/treasury/TreasuryTeacher';
 import { Loading } from '../../ui/components';
@@ -34,6 +35,7 @@ const NAV: NavItem[] = [
   { to: 'seats', icon: 'navSeats', label: '자리', module: 'seats' },
   { to: 'rent', icon: 'navRent', label: '임대료', module: 'rent' },
   { to: 'worklog', icon: 'navWorklog', label: '업무 체크', module: 'worklog' },
+  { to: 'prints', icon: 'navPrints' as UiIconName, label: '인쇄물' },
   { to: 'students', icon: 'navStudents' as UiIconName, label: '학생·직업' },
   { to: 'tax', icon: 'navTax' as UiIconName, label: '세금·월급 주기' },
   { to: 'modules', icon: 'navModules' as UiIconName, label: '모듈' },
@@ -89,6 +91,7 @@ function TeacherShell() {
             <Route path="seats" element={<SeatsTeacher data={data} />} />
             <Route path="rent" element={<RentTeacher data={data} />} />
             <Route path="worklog" element={<WorklogTeacher data={data} />} />
+            <Route path="prints" element={<PrintsPage data={data} />} />
             <Route path="students" element={<StudentsJobs data={data} />} />
             <Route path="tax" element={<TaxSettings data={data} />} />
             <Route path="modules" element={<ModuleSettings data={data} />} />

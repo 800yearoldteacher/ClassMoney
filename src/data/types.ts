@@ -387,7 +387,7 @@ export interface Landmark {
   y: number;
   w: number;
   h: number;
-  /** 선호 강도 −3 ~ +3(자동 가격은 2단계) */
+  /** 선호 강도 −3 ~ +3(자동 계산형 가격에 씀) */
   pref: number;
 }
 
@@ -401,9 +401,27 @@ export interface SeatMapDoc {
   priceMode: PriceMode;
   baseRent: number;
   perPref: number;
+  /** 자동 계산형: 점수 1점당 금액 */
+  perPoint: number;
   saleMultiplier: number;
   showEmpty: boolean;
   updatedAt: string;
+}
+
+/** 저장해 둔 배치 하나(자리 위치·번호·기준물, 그때 앉은 학생) */
+export interface SavedLayout {
+  name: string;
+  savedAt: string;
+  width: number;
+  height: number;
+  teacherDesk: TeacherDeskSide;
+  seats: Record<string, Pick<Seat, 'x' | 'y' | 'no'> & { occupant: number | null }>;
+  landmarks: Record<string, Landmark>;
+}
+
+/** seatMap/saved: 저장한 배치 목록(편집 화면에서만 한 번 읽음) */
+export interface SavedLayoutsDoc {
+  layouts: Record<string, SavedLayout>;
 }
 
 /** config/rent */

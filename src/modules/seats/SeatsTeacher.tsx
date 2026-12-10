@@ -11,6 +11,7 @@ import {
   occupantOf,
   seatRent,
   seatSalePrice,
+  seatScore,
   snap,
   type LayoutTemplate,
   type NumberingOrder,
@@ -18,10 +19,12 @@ import {
   type TeacherDeskSide,
 } from '../../domain/seats';
 import { DEFAULT_SEAT_MAP, SeatRepo } from '../../data/moduleRepos';
-import type { ClassDoc, Landmark, LandmarkType, Seat, SeatMapDoc } from '../../data/types';
+import type { ClassDoc, Landmark, LandmarkType, SavedLayout, Seat, SeatMapDoc } from '../../data/types';
 import { Modal, useAction, useToast } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
 import { Icon } from '../../ui/icons';
+import { koreanDate, PrintHeader, printElement, printPage } from '../../ui/print';
+import { roundToUnit } from '../../domain/money';
 import { LANDMARK_INFO, landmarkKey, SeatMapView, seatKey, type LayoutDraft } from './SeatMapView';
 
 export function useSeatMap() {
@@ -53,14 +56,18 @@ export function SeatsTeacher({ data }: { data: ClassData }) {
   const mod = data.modules.find((m) => m.type === 'seats');
   const ctx = useSeatMap();
   const [tab, setTab] = useState<'own' | 'edit'>('own');
-  if (ctx.loading) return <p className="muted">불러오는 중…</p>;
   const noSeats = Object.keys(ctx.map.seats).length === 0;
+  // 처음(자리가 하나도 없을 때)은 배치 편집부터 보여 줍니다. 첫 저장 뒤에도 편집 화면에 그대로 머뭅니다.
+  useEffect(() => {
+    if (!ctx.loading && noSeats) setTab('edit');
+  }, [ctx.loading, noSeats]);
+  if (ctx.loading) return <p className="muted">불러오는 중…</p>;
   return (
     <div>
-      <h1>
+      <h1 className="no-print">
         <Icon value={mod?.icon ?? '🪑'} /> {mod?.label ?? '자리'}
       </h1>
-      <div className="row" style={{ marginBottom: '1em' }}>
+      <div className="row no-print" style={{ marginBottom: '1em' }}>
         <button className={`btn ${tab === 'own' ? 'primary' : ''}`} onClick={() => setTab('own')}>
           소유·임대·가격
         </button>
@@ -68,7 +75,7 @@ export function SeatsTeacher({ data }: { data: ClassData }) {
           배치 편집
         </button>
       </div>
-      {tab === 'edit' || noSeats ? <LayoutEditor data={data} ctx={ctx} /> : <OwnershipPanel data={data} ctx={ctx} />}
+      {tab === 'edit' ? <LayoutEditor data={data} ctx={ctx} /> : <OwnershipPanel data={data} ctx={ctx} />}
     </div>
   );
 }
@@ -92,6 +99,7 @@ function LayoutEditor({ data, ctx }: { data: ClassData; ctx: ReturnType<typeof u
   const [history, setHistory] = useState<LayoutDraft[]>([]);
   const [tplOpen, setTplOpen] = useState(Object.keys(ctx.map.seats).length === 0);
   const [lmType, setLmType] = useState<LandmarkType>('tv');
+  const [savedOpen, setSavedOpen] = useState(false);
   const dragBase = useRef<LayoutDraft | null>(null);
   const shift = useRef(false);
 
@@ -259,7 +267,7 @@ function LayoutEditor({ data, ctx }: { data: ClassData; ctx: ReturnType<typeof u
 
   return (
     <div>
-      <div className="panel">
+      <div className="panel no-print">
         <div className="row" style={{ gap: '0.4em' }}>
           <button className="btn" onClick={() => setTplOpen(true)}>
             🧩 새 대형 고르기
@@ -276,6 +284,12 @@ function LayoutEditor({ data, ctx }: { data: ClassData; ctx: ReturnType<typeof u
           </select>
           <button className="btn" onClick={addLandmark}>
             ＋ 기준물
+          </button>
+          <button className="btn" onClick={() => setSavedOpen(true)}>
+            📂 배치 저장·불러오기
+          </button>
+          <button className="btn" onClick={() => printSeatMap()}>
+            🖨️ 인쇄
           </button>
           <span className="spacer" />
           <button className="btn" disabled={!history.length} onClick={() => (setDraft(history[history.length - 1]), setHistory((h) => h.slice(0, -1)), setDirty(true))}>
@@ -338,6 +352,16 @@ function LayoutEditor({ data, ctx }: { data: ClassData; ctx: ReturnType<typeof u
               <span>세로</span>
               <input className="w-num" type="number" step={0.5} min={0.5} value={oneLm.h} onChange={(e) => change({ ...draft, landmarks: { ...draft.landmarks, [selLmIds[0]]: { ...oneLm, h: Number(e.target.value) || 0.5 } } })} />
             </label>
+            <label className="field" style={{ margin: 0 }}>
+              <span>선호 강도(자동 가격)</span>
+              <select value={oneLm.pref ?? 0} onChange={(e) => change({ ...draft, landmarks: { ...draft.landmarks, [selLmIds[0]]: { ...oneLm, pref: Number(e.target.value) } } })}>
+                {PREF_CHOICES.map((c) => (
+                  <option key={c.v} value={c.v}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         )}
         <div className="row" style={{ marginTop: '0.5em' }}>
@@ -356,7 +380,7 @@ function LayoutEditor({ data, ctx }: { data: ClassData; ctx: ReturnType<typeof u
           <span className="small muted">끌어서 옮기면 0.5칸 격자에 맞춰집니다. Shift·Ctrl을 누른 채 누르면 여러 개를 고릅니다.</span>
         </div>
       </div>
-      <div className="panel" style={{ padding: '0.6em' }}>
+      <div className="panel seat-print" style={{ padding: '0.6em' }}>
         <SeatMapView
           map={{ ...ctx.map, ...draft }}
           slotMap={data.slotMap}
@@ -368,6 +392,22 @@ function LayoutEditor({ data, ctx }: { data: ClassData; ctx: ReturnType<typeof u
           onBackground={() => !shift.current && setSelected(new Set())}
         />
       </div>
+      <PrintHeader cls={cls} title="자리 배치" />
+      {savedOpen && (
+        <SavedLayoutsModal
+          data={data}
+          ctx={ctx}
+          current={{ ...ctx.map, ...draft }}
+          dirty={dirty}
+          onLoad={(l) => {
+            change(layoutToDraft(l, draft));
+            setSelected(new Set());
+            setSavedOpen(false);
+            toast.done(`'${l.name}' 배치를 불러왔습니다. 확인한 뒤 [저장]을 누르면 학급에 적용됩니다.`);
+          }}
+          onClose={() => setSavedOpen(false)}
+        />
+      )}
       {tplOpen && <TemplateModal count={cls.studentCount} hasOwners={Object.values(draft.seats).some((s) => s.owner !== null || s.tenant !== null)} onApply={applyTemplate} onClose={() => setTplOpen(false)} />}
     </div>
   );
@@ -477,15 +517,21 @@ function OwnershipPanel({ data, ctx }: { data: ClassData; ctx: ReturnType<typeof
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div>
-      <PricingPanel map={map} seats={ctx.seats} cls={cls} />
-      <div className="panel" style={{ padding: '0.6em' }}>
+      <div className="no-print">
+        <PricingPanel map={map} seats={ctx.seats} cls={cls} />
+      </div>
+      <PrintHeader cls={cls} title="자리 배치" />
+      <div className="panel seat-print" style={{ padding: '0.6em' }}>
         <div className="row" style={{ marginBottom: '0.4em' }}>
           <SeatSummary map={map} data={data} />
           <span className="spacer" />
           <SeatLegend />
+          <button className="btn sm no-print" onClick={() => printSeatMap()}>
+            🖨️ 인쇄
+          </button>
         </div>
         <SeatMapView map={map} slotMap={data.slotMap} cls={cls} onItemClick={(k) => k.startsWith('seat:') && setOpen(k.slice(5))} />
-        <p className="muted small" style={{ marginBottom: 0 }}>
+        <p className="muted small no-print" style={{ marginBottom: 0 }}>
           자리를 누르면 주인·세입자·가격을 정합니다. 학생끼리 내는 임대료(주인 학생 ← 세입자 학생)는 실물 모드에서 기록하지 않습니다.
         </p>
       </div>
@@ -513,12 +559,17 @@ export function SeatLegend() {
 function PricingPanel({ map, seats, cls }: { map: SeatMapDoc; seats: SeatRepo; cls: ClassDoc }) {
   const toast = useToast();
   const { busy, run } = useAction();
-  const [f, setF] = useState({ priceMode: map.priceMode, baseRent: map.baseRent, perPref: map.perPref, saleMultiplier: map.saleMultiplier, showEmpty: map.showEmpty });
+  const pick = () => ({ priceMode: map.priceMode, baseRent: map.baseRent, perPref: map.perPref, perPoint: map.perPoint, saleMultiplier: map.saleMultiplier, showEmpty: map.showEmpty });
+  const [f, setF] = useState(pick);
   useEffect(
-    () => setF({ priceMode: map.priceMode, baseRent: map.baseRent, perPref: map.perPref, saleMultiplier: map.saleMultiplier, showEmpty: map.showEmpty }),
-    [map.priceMode, map.baseRent, map.perPref, map.saleMultiplier, map.showEmpty],
+    () => setF(pick()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [map.priceMode, map.baseRent, map.perPref, map.perPoint, map.saleMultiplier, map.showEmpty],
   );
-  const sampleRent = seatRent({ manualRent: null, prefCount: 3 }, f, cls.minUnit, cls.rounding);
+  const sampleRent = f.priceMode === 'auto' ? roundRent(f.baseRent + 2 * f.perPoint, cls) : seatRent({ manualRent: null, prefCount: 3 }, f, cls.minUnit, cls.rounding);
+  const autoSeats = Object.values(map.seats).map((s) => ({ s, score: seatScore(s, Object.values(map.landmarks), map.width, map.height) }));
+  const prefLms = Object.values(map.landmarks).filter((l) => l.pref);
+  const rents = autoSeats.map(({ s }) => seatRent(s, { ...map, ...f }, cls.minUnit, cls.rounding));
   return (
     <div className="panel">
       <h2>💲 자리 가격</h2>
@@ -527,6 +578,7 @@ function PricingPanel({ map, seats, cls }: { map: SeatMapDoc; seats: SeatRepo; c
           <span>임대료 정하는 방법</span>
           <select value={f.priceMode} onChange={(e) => setF({ ...f, priceMode: e.target.value as PriceMode })}>
             <option value="survey">선호도 조사형</option>
+            <option value="auto">자동 계산형(기준물 거리)</option>
             <option value="manual">자리마다 직접 입력</option>
           </select>
         </label>
@@ -540,6 +592,12 @@ function PricingPanel({ map, seats, cls }: { map: SeatMapDoc; seats: SeatRepo; c
             <input className="w-num" type="number" min={0} value={f.perPref} onChange={(e) => setF({ ...f, perPref: Number(e.target.value) })} />
           </label>
         )}
+        {f.priceMode === 'auto' && (
+          <label className="field">
+            <span>점수 1점당</span>
+            <input className="w-num" type="number" min={0} value={f.perPoint} onChange={(e) => setF({ ...f, perPoint: Number(e.target.value) })} />
+          </label>
+        )}
         <label className="field">
           <span>매매가 배수</span>
           <input className="w-num" type="number" min={0} step={0.5} value={f.saleMultiplier} onChange={(e) => setF({ ...f, saleMultiplier: Number(e.target.value) })} />
@@ -549,10 +607,22 @@ function PricingPanel({ map, seats, cls }: { map: SeatMapDoc; seats: SeatRepo; c
         </label>
       </div>
       <div className="notice info small">
-        {f.priceMode === 'survey' ? `예: 선호 3명 → 임대료 ${f.baseRent} + ${f.perPref} × 3 = ${sampleRent}` : `직접 입력하지 않은 자리는 기본 임대료 ${f.baseRent}`}
+        {f.priceMode === 'survey' && `예: 선호 3명 → 임대료 ${f.baseRent} + ${f.perPref} × 3 = ${sampleRent}`}
+        {f.priceMode === 'manual' && `직접 입력하지 않은 자리는 기본 임대료 ${f.baseRent}`}
+        {f.priceMode === 'auto' && `예: 점수 +2점 → 임대료 ${f.baseRent} + ${f.perPoint} × 2 = ${sampleRent}`}
         {cls.currency}, 매매가 {seatSalePrice(sampleRent, f.saleMultiplier, cls.minUnit, cls.rounding)}
-        {cls.currency}(임대료 × {f.saleMultiplier}). 자동 계산형(기준물 거리)은 2단계에서 만듭니다.
+        {cls.currency}(임대료 × {f.saleMultiplier}).
       </div>
+      {f.priceMode === 'auto' && (
+        <div className="notice small" style={{ marginTop: '0.5em' }}>
+          <b>자동 계산형 쓰는 법</b>: [배치 편집]에서 TV·교탁·문·창문·냉난방기 같은 기준물을 놓고, 기준물을 눌러 <b>선호 강도</b>(−3 ~ +3)를 정합니다.
+          자리 점수는 기준물마다 '선호 강도 × 가까운 정도(바로 옆이면 1, 멀수록 0)'를 더한 값이고, 임대료는 '기본 + 점수 × 1점당 금액'입니다.
+          <br />
+          {prefLms.length === 0
+            ? '아직 선호 강도를 정한 기준물이 없어 모든 자리가 기본 임대료입니다.'
+            : `선호 강도를 정한 기준물 ${prefLms.length}개 · 자리 임대료 ${Math.min(...rents)} ~ ${Math.max(...rents)}${cls.currency}`}
+        </div>
+      )}
       <div className="row end" style={{ marginTop: '0.6em' }}>
         <button
           className="btn primary"
@@ -581,7 +651,7 @@ function SeatModal({ seatId, data, ctx, onClose }: { seatId: string; data: Class
   const [manualRent, setManualRent] = useState<number | null>(seat.manualRent);
   const [prefCount, setPrefCount] = useState(seat.prefCount);
   const [buyer, setBuyer] = useState<number | null>(null);
-  const rent = seatRent({ manualRent, prefCount }, ctx.map, cls.minUnit, cls.rounding);
+  const rent = seatRent({ manualRent, prefCount, x: seat.x, y: seat.y }, ctx.map, cls.minUnit, cls.rounding);
   const sale = seatSalePrice(rent, ctx.map.saleMultiplier, cls.minUnit, cls.rounding);
   const students = data.slots;
   const pick = (v: string) => (v === '' ? null : Number(v));
@@ -615,7 +685,11 @@ function SeatModal({ seatId, data, ctx, onClose }: { seatId: string; data: Class
             ))}
           </select>
         </label>
-        {ctx.map.priceMode === 'manual' ? (
+        {ctx.map.priceMode === 'auto' ? (
+          <p className="small muted" style={{ alignSelf: 'center' }}>
+            자동 계산: 점수 {seatScore(seat, Object.values(ctx.map.landmarks), ctx.map.width, ctx.map.height)}점
+          </p>
+        ) : ctx.map.priceMode === 'manual' ? (
           <label className="field">
             <span>임대료 직접</span>
             <input className="w-num" type="number" min={0} value={manualRent ?? ''} placeholder={String(ctx.map.baseRent)} onChange={(e) => setManualRent(e.target.value === '' ? null : Number(e.target.value))} />
@@ -679,5 +753,167 @@ function SeatModal({ seatId, data, ctx, onClose }: { seatId: string; data: Class
       )}
       <p className="small muted">현재: {occupantOf(seat) === null ? '빈자리' : `${slotLabel(data.slotMap.get(occupantOf(seat)!), occupantOf(seat)!)} 앉음`}</p>
     </Modal>
+  );
+}
+
+// ── 기준물 선호 강도 ─────────────────────────────────────
+
+const PREF_CHOICES = [
+  { v: 3, label: '+3 아주 좋아함' },
+  { v: 2, label: '+2 좋아함' },
+  { v: 1, label: '+1 조금 좋아함' },
+  { v: 0, label: '0 상관없음' },
+  { v: -1, label: '−1 조금 싫어함' },
+  { v: -2, label: '−2 싫어함' },
+  { v: -3, label: '−3 아주 싫어함' },
+];
+
+function roundRent(v: number, cls: ClassDoc) {
+  return Math.max(0, roundToUnit(v, cls.minUnit, cls.rounding));
+}
+
+function printSeatMap() {
+  printPage('landscape');
+}
+
+// ── 배치 저장·불러오기 ───────────────────────────────────
+
+/** 저장한 배치를 편집 중인 판으로: 같은 자리(같은 ID)는 주인·세입자·가격을 그대로 둡니다. */
+function layoutToDraft(l: SavedLayout, cur: LayoutDraft): LayoutDraft {
+  const seats: Record<string, Seat> = {};
+  for (const [id, s] of Object.entries(l.seats)) {
+    const old = cur.seats[id];
+    seats[id] = old ? { ...old, x: s.x, y: s.y, no: s.no } : { x: s.x, y: s.y, no: s.no, owner: null, tenant: null, manualRent: null, prefCount: 0 };
+  }
+  return { width: l.width, height: l.height, teacherDesk: l.teacherDesk, seats, landmarks: structuredClone(l.landmarks) };
+}
+
+/** 저장한 배치를 그림으로 보여 줄 때: 그때 앉은 학생을 세입자 자리에 넣습니다. */
+function layoutForView(l: SavedLayout): LayoutDraft {
+  const seats: Record<string, Seat> = {};
+  for (const [id, s] of Object.entries(l.seats)) seats[id] = { x: s.x, y: s.y, no: s.no, owner: null, tenant: s.occupant, manualRent: null, prefCount: 0 };
+  return { width: l.width, height: l.height, teacherDesk: l.teacherDesk, seats, landmarks: l.landmarks };
+}
+
+function SavedLayoutsModal({
+  data,
+  ctx,
+  current,
+  dirty,
+  onLoad,
+  onClose,
+}: {
+  data: ClassData;
+  ctx: ReturnType<typeof useSeatMap>;
+  current: SeatMapDoc;
+  dirty: boolean;
+  onLoad: (l: SavedLayout) => void;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const { busy, run } = useAction();
+  const [list, setList] = useState<Record<string, SavedLayout> | null>(null);
+  const [name, setName] = useState('');
+  const [view, setView] = useState<string | null>(null);
+  const reload = () => ctx.seats.listSaved().then(setList).catch((e) => toast.fail(e));
+  useEffect(() => {
+    reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const entries = Object.entries(list ?? {}).sort((a, b) => b[1].savedAt.localeCompare(a[1].savedAt));
+  const shown = view && list?.[view];
+  return (
+    <Modal title="배치 저장·불러오기" onClose={onClose}>
+      <p className="small muted" style={{ marginTop: 0 }}>
+        지금 배치(자리 위치·번호·기준물·앉은 학생)를 이름 붙여 보관해 두고, 나중에 다시 불러오거나 인쇄할 수 있습니다.
+      </p>
+      <div className="row">
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={`예: ${koreanDate()} 배치`} aria-label="배치 이름" style={{ flex: 1, minWidth: 180 }} />
+        <button
+          className="btn primary"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              await ctx.seats.saveAs(name || `${koreanDate()} 배치`, current);
+              setName('');
+              toast.done(dirty ? '편집 중인 배치를 보관했습니다. 학급에 적용하려면 [저장]도 눌러 주세요.' : '지금 배치를 보관했습니다.');
+              await reload();
+            })
+          }
+        >
+          지금 배치 보관
+        </button>
+      </div>
+      <h3 style={{ marginTop: '1em' }}>보관한 배치</h3>
+      {list === null ? (
+        <p className="muted">불러오는 중…</p>
+      ) : entries.length === 0 ? (
+        <p className="muted">아직 보관한 배치가 없습니다.</p>
+      ) : (
+        <table className="grid">
+          <tbody>
+            {entries.map(([id, l]) => (
+              <tr key={id}>
+                <td>
+                  <b>{l.name}</b>
+                  <div className="small muted">
+                    {koreanDate(l.savedAt)} · 자리 {Object.keys(l.seats).length}개
+                  </div>
+                </td>
+                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  <button className="btn sm" onClick={() => setView(view === id ? null : id)}>
+                    {view === id ? '접기' : '보기'}
+                  </button>{' '}
+                  <button className="btn sm green" onClick={() => onLoad(l)}>
+                    불러오기
+                  </button>{' '}
+                  <button
+                    className="btn sm"
+                    disabled={busy}
+                    onClick={() =>
+                      confirm(`'${l.name}' 배치를 지울까요?`) &&
+                      run(async () => {
+                        await ctx.seats.removeSaved(id);
+                        if (view === id) setView(null);
+                        await reload();
+                      })
+                    }
+                  >
+                    지우기
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {shown && (
+        <div style={{ marginTop: '0.8em' }}>
+          <div className="row">
+            <b>{shown.name}</b>
+            <span className="spacer" />
+            <button className="btn sm" onClick={() => printSaved(shown, data)}>
+              🖨️ 이 배치 인쇄
+            </button>
+          </div>
+          <SeatMapView map={{ ...layoutForView(shown), showEmpty: current.showEmpty }} slotMap={data.slotMap} cls={data.cls!} showPrice={false} />
+          <p className="small muted">불러오면 자리 위치·번호·기준물이 바뀝니다. 지금 있는 자리와 같은 자리는 주인·세입자를 그대로 둡니다. 그때 앉은 학생은 그림과 인쇄로 확인할 수 있습니다.</p>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** 보관한 배치 하나만 인쇄 */
+function printSaved(l: SavedLayout, data: ClassData) {
+  printElement(
+    <div>
+      <div className="print-header">
+        <b>{data.cls!.name}</b> · 자리 배치: {l.name}
+        <span style={{ float: 'right' }}>{koreanDate(l.savedAt)}</span>
+      </div>
+      <SeatMapView map={layoutForView(l)} slotMap={data.slotMap} cls={data.cls!} showPrice={false} />
+    </div>,
+    'landscape',
   );
 }

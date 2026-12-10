@@ -16,7 +16,7 @@ export const LANDMARK_INFO: Record<LandmarkType, { icon: string; label: string; 
 export type LayoutDraft = Pick<SeatMapDoc, 'width' | 'height' | 'teacherDesk' | 'seats' | 'landmarks'>;
 
 interface Props {
-  map: LayoutDraft & Partial<Pick<SeatMapDoc, 'priceMode' | 'baseRent' | 'perPref' | 'saleMultiplier' | 'showEmpty'>>;
+  map: LayoutDraft & Partial<Pick<SeatMapDoc, 'priceMode' | 'baseRent' | 'perPref' | 'perPoint' | 'saleMultiplier' | 'showEmpty'>>;
   slotMap: Map<number, Slot>;
   cls: ClassDoc;
   selected?: Set<string>;
@@ -61,7 +61,11 @@ export function SeatMapView({ map, slotMap, cls, selected, editable, showPrice =
     priceMode: map.priceMode ?? 'survey',
     baseRent: map.baseRent ?? 0,
     perPref: map.perPref ?? 0,
+    perPoint: map.perPoint ?? 0,
     saleMultiplier: map.saleMultiplier ?? 1,
+    landmarks: map.landmarks,
+    width: map.width,
+    height: map.height,
   };
   const nick = (no: number | null) => (no === null ? '' : slotMap.get(no)?.nickname || `${no}번`);
 
@@ -94,7 +98,7 @@ export function SeatMapView({ map, slotMap, cls, selected, editable, showPrice =
       {editable &&
         Array.from({ length: Math.floor(map.height) }, (_, i) => <line key={`h${i}`} x1={0} y1={i} x2={map.width} y2={i} className="seat-grid" />)}
       {Object.entries(map.landmarks).map(([id, l]) => (
-        <LandmarkShape key={id} l={l} selected={selected?.has(landmarkKey(id))} onDown={(e) => startDrag(landmarkKey(id), e)} onClick={() => onItemClick?.(landmarkKey(id))} />
+        <LandmarkShape key={id} l={l} showPref={pricing.priceMode === 'auto'} selected={selected?.has(landmarkKey(id))} onDown={(e) => startDrag(landmarkKey(id), e)} onClick={() => onItemClick?.(landmarkKey(id))} />
       ))}
       {Object.entries(map.seats).map(([id, s]) => {
         const occ = occupantOf(s);
@@ -137,7 +141,7 @@ export function SeatMapView({ map, slotMap, cls, selected, editable, showPrice =
   );
 }
 
-function LandmarkShape({ l, selected, onDown, onClick }: { l: Landmark; selected?: boolean; onDown: (e: ReactPointerEvent<SVGGElement>) => void; onClick: () => void }) {
+function LandmarkShape({ l, selected, showPref, onDown, onClick }: { l: Landmark; selected?: boolean; showPref?: boolean; onDown: (e: ReactPointerEvent<SVGGElement>) => void; onClick: () => void }) {
   const info = LANDMARK_INFO[l.type];
   const vertical = l.h > l.w * 1.5;
   return (
@@ -160,6 +164,7 @@ function LandmarkShape({ l, selected, onDown, onClick }: { l: Landmark; selected
         transform={vertical ? `rotate(90 ${l.w / 2} ${l.h / 2})` : undefined}
       >
         {info.icon} {l.label}
+        {showPref && l.pref ? ` ${l.pref > 0 ? '+' : ''}${l.pref}` : ''}
       </text>
     </g>
   );

@@ -17,6 +17,8 @@ import type {
   RoundItemStatus,
   Seat,
   SeatMapDoc,
+  SavedLayout,
+  SavedLayoutsDoc,
   SnackChange,
   SnackConfig,
   SnackDay,
@@ -316,6 +318,7 @@ export const DEFAULT_SEAT_MAP: SeatMapDoc = {
   priceMode: 'survey',
   baseRent: 50,
   perPref: 5,
+  perPoint: 10,
   saleMultiplier: 5,
   showEmpty: true,
   updatedAt: '',
@@ -343,7 +346,36 @@ export class SeatRepo {
     });
   }
 
-  async savePricing(data: Partial<Pick<SeatMapDoc, 'priceMode' | 'baseRent' | 'perPref' | 'saleMultiplier' | 'showEmpty'>>) {
+  get savedPath() {
+    return this.repo.path('seatMap', 'saved');
+  }
+
+  /** 저장한 배치 목록(구독하지 않고 필요할 때 한 번 읽습니다) */
+  async listSaved(): Promise<Record<string, SavedLayout>> {
+    const d = await this.repo.store.get<SavedLayoutsDoc>(this.savedPath);
+    return d?.layouts ?? {};
+  }
+
+  /** 지금 배치를 이름 붙여 저장합니다. */
+  async saveAs(name: string, map: Pick<SeatMapDoc, 'width' | 'height' | 'teacherDesk' | 'seats' | 'landmarks'>): Promise<string> {
+    const id = this.repo.store.newId();
+    const seats: SavedLayout['seats'] = {};
+    for (const [sid, s] of Object.entries(map.seats)) seats[sid] = { x: s.x, y: s.y, no: s.no, occupant: s.tenant ?? s.owner ?? null };
+    const layout: SavedLayout = { name: name.trim() || '이름 없는 배치', savedAt: nowISO(), width: map.width, height: map.height, teacherDesk: map.teacherDesk, seats, landmarks: map.landmarks };
+    const cur = await this.repo.store.get<SavedLayoutsDoc>(this.savedPath);
+    if (cur) await this.repo.store.update(this.savedPath, { [`layouts.${id}`]: layout });
+    else await this.repo.store.set(this.savedPath, { layouts: { [id]: layout } });
+    return id;
+  }
+
+  async removeSaved(id: string) {
+    const cur = await this.repo.store.get<SavedLayoutsDoc>(this.savedPath);
+    if (!cur?.layouts?.[id]) return;
+    const { [id]: _gone, ...rest } = cur.layouts;
+    await this.repo.store.set(this.savedPath, { layouts: rest });
+  }
+
+  async savePricing(data: Partial<Pick<SeatMapDoc, 'priceMode' | 'baseRent' | 'perPref' | 'perPoint' | 'saleMultiplier' | 'showEmpty'>>) {
     const cur = await this.repo.store.get<SeatMapDoc>(this.mapPath);
     if (!cur) await this.repo.store.set(this.mapPath, { ...DEFAULT_SEAT_MAP, ...data, updatedAt: nowISO() });
     else await this.repo.store.update(this.mapPath, { ...data, updatedAt: nowISO() });

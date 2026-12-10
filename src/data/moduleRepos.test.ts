@@ -185,3 +185,32 @@ describe('자리와 임대료', () => {
     expect((await treasuryOf(repo)).income).toBe(50);
   });
 });
+
+describe('자리 배치 보관', () => {
+  it('지금 배치를 이름 붙여 보관하고, 목록·지우기를 합니다', async () => {
+    const { repo } = await setup();
+    const seats = new SeatRepo(repo);
+    const map = {
+      width: 20,
+      height: 14,
+      teacherDesk: 'top' as const,
+      seats: {
+        a: { x: 1, y: 5, no: 1, owner: 3, tenant: 4, manualRent: null, prefCount: 0 },
+        b: { x: 3, y: 5, no: 2, owner: null, tenant: null, manualRent: null, prefCount: 0 },
+      },
+      landmarks: { t: { type: 'tv' as const, label: 'TV', x: 8, y: 0, w: 3, h: 0.8, pref: 2 } },
+    };
+    const id1 = await seats.saveAs('1학기 배치', map);
+    const id2 = await seats.saveAs('', map);
+    const list = await seats.listSaved();
+    expect(Object.keys(list).sort()).toEqual([id1, id2].sort());
+    expect(list[id1].name).toBe('1학기 배치');
+    expect(list[id2].name).toBe('이름 없는 배치');
+    // 앉은 학생 = 세입자가 있으면 세입자
+    expect(list[id1].seats.a.occupant).toBe(4);
+    expect(list[id1].seats.b.occupant).toBeNull();
+    expect(list[id1].landmarks.t.pref).toBe(2);
+    await seats.removeSaved(id1);
+    expect(Object.keys(await seats.listSaved())).toEqual([id2]);
+  });
+});

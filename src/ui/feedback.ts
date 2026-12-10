@@ -1,7 +1,10 @@
-// 누를 때 소리·진동 피드백(저학년 화면)
+// 누를 때 소리·진동 피드백(저학년 화면). 기기 설정에서 소리를 끄면 진동만 합니다.
+import { isSoundOn } from './devicePrefs';
+
 let ctx: AudioContext | null = null;
 
 function tone(freq: number, ms: number, when = 0, type: OscillatorType = 'sine') {
+  if (!isSoundOn()) return;
   try {
     ctx ??= new AudioContext();
     const t = ctx.currentTime + when;

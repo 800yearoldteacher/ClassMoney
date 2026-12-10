@@ -198,7 +198,10 @@ classes/{classId}/seatMap/main                   // 자리 배치 + 소유·임�
   width, height(칸 단위; 책상 = 2 × 1.5칸), teacherDesk("top"|"bottom"),
   seats{ id: {x, y, no, owner(null=나라), tenant, manualRent, prefCount} },
   landmarks{ id: {type, label, x, y, w, h, pref} },
-  priceMode("manual"|"survey"), baseRent, perPref, saleMultiplier, showEmpty, updatedAt
+  priceMode("manual"|"survey"|"auto"), baseRent, perPref, perPoint, saleMultiplier, showEmpty, updatedAt
+classes/{classId}/seatMap/saved                  // 보관한 배치 목록(편집 화면에서 필요할 때만 한 번 읽음, 구독 안 함)
+  layouts{ id: {name, savedAt, width, height, teacherDesk,
+                seats{ id: {x, y, no, occupant(그때 앉은 학생)} }, landmarks{…}} }
 
 classes/{classId}/config/rent                    // includeTreasury, lateFeeOn, lateFeePolicyId
 classes/{classId}/summaries/rent                 // 나라 금고에 넣지 않을 때 따로 모은 임대료: collected
