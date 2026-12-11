@@ -137,6 +137,11 @@ service cloud.firestore {
         allow read: if staff(c) || (isStudent(c) && isMySlotNo(c, resource.data.slotNo));
       }
 
+      // 보험 가입: 교사·학급 기기·담당 학생, 그리고 본인만 읽습니다. 상품(insuranceProducts)은 교사만 씁니다.
+      match /insurancePolicies/{id} {
+        allow read: if staff(c) || (isStudent(c) && isMySlotNo(c, resource.data.slotNo));
+      }
+
       // 학생 가입 요청: 학생 본인이 만들고 읽으며, 교사가 승인·거절합니다.
       match /joins/{uid} {
         allow create, update: if signedIn() && request.auth.uid == uid && !isMember(c);
@@ -162,11 +167,12 @@ service cloud.firestore {
       }
 
       match /{coll}/{id} {
-        allow read: if isMember(c) && !(coll in ['ledger', 'wallets', 'bankAccounts', 'joins', 'stockHoldings', 'stockTrades']);
+        allow read: if isMember(c) && !(coll in ['ledger', 'wallets', 'bankAccounts', 'joins', 'stockHoldings', 'stockTrades', 'insurancePolicies']);
         allow write: if !(coll in ['ledger', 'joins']) && isOwner(c);
         allow create, update: if isDevice(c)
           && coll in ['rounds', 'arrears', 'treasury', 'summaries', 'bankAccounts', 'meta',
-                      'worklog', 'snackSales', 'snackDays', 'stockHoldings', 'stockTrades'];
+                      'worklog', 'snackSales', 'snackDays', 'stockHoldings', 'stockTrades',
+                      'insurancePolicies'];
       }
     }
   }

@@ -1,8 +1,11 @@
 // 학생 화면의 4단계 카드: 내 주식(시세 포함), 내 보험, 내 신용등급
 import type { ClassData } from '../../app/classData';
-import { useDoc, useRepo } from '../../app/session';
+import { useDoc, useList, useRepo } from '../../app/session';
 import { ChangeTag, portfolio, useMarket } from '../../modules/stock/StockBoard';
-import type { StockHolding } from '../../data/types';
+import { PolicyCard } from '../../modules/insurance/InsuranceBoard';
+import { policyState } from '../../data/insuranceRepo';
+import { todaySeoul } from '../../domain/dates';
+import type { InsurancePolicy, StockHolding } from '../../data/types';
 import { Icon } from '../../ui/icons';
 
 function moduleOn(data: ClassData, type: string) {
@@ -13,6 +16,7 @@ export function StudentExtras({ data, slotNo }: { data: ClassData; slotNo: numbe
   return (
     <>
       {moduleOn(data, 'stock') && <MyStocks data={data} slotNo={slotNo} />}
+      {moduleOn(data, 'insurance') && <MyInsurance data={data} slotNo={slotNo} />}
     </>
   );
 }
@@ -68,6 +72,37 @@ function MyStocks({ data, slotNo }: { data: ClassData; slotNo: number }) {
       <p className="small muted" style={{ marginBottom: 0 }}>
         주식을 사고팔려면 {mod.label} 담당 친구나 선생님께 말해요.
       </p>
+    </div>
+  );
+}
+
+function MyInsurance({ data, slotNo }: { data: ClassData; slotNo: number }) {
+  const repo = useRepo();
+  const mod = moduleOn(data, 'insurance')!;
+  const list = useList<InsurancePolicy>(repo.path('insurancePolicies'), {
+    where: [
+      { field: 'slotNo', op: '==', value: slotNo },
+      { field: 'status', op: '==', value: 'active' },
+    ],
+  });
+  const today = todaySeoul();
+  const live = list.data.filter((p) => policyState(p, today) === 'active');
+  return (
+    <div className="panel">
+      <h2>
+        <Icon value={mod.icon} /> 내 보험
+      </h2>
+      {live.length === 0 ? (
+        <p className="muted" style={{ margin: 0 }}>
+          가입한 보험이 없어요. 가입하려면 {mod.label} 담당 친구나 선생님께 말해요.
+        </p>
+      ) : (
+        <div className="stack">
+          {live.map((p) => (
+            <PolicyCard key={p.id} p={p} data={data} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
