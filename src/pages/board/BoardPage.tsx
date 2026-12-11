@@ -18,6 +18,7 @@ import { TreasuryBoard } from '../../modules/treasury/TreasuryBoard';
 import { StockBoard } from '../../modules/stock/StockBoard';
 import { InsuranceBoard } from '../../modules/insurance/InsuranceBoard';
 import { AuctionBoard } from '../../modules/auction/AuctionBoard';
+import { CreditBoard } from '../../modules/credit/CreditBoard';
 import { Loading, LockPad, Modal } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
 import { Icon, UiIcon } from '../../ui/icons';
@@ -243,6 +244,8 @@ export function ModuleBody({ mod, data, actor }: { mod: WithId<ModuleDoc>; data:
       return <InsuranceBoard data={data} actor={actor} />;
     case 'auction':
       return <AuctionBoard data={data} actor={actor} />;
+    case 'credit':
+      return <CreditBoard data={data} />;
     default:
       return null;
   }

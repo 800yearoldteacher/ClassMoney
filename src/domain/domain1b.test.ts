@@ -93,3 +93,24 @@ describe('날짜 보조', () => {
     expect(nowSeoulTime(new Date('2026-12-14T03:45:00Z'))).toBe('12:45');
   });
 });
+
+import { creditGrade, creditScore } from './credit';
+
+describe('신용등급', () => {
+  const w = { base: 500, taxPaid: 10, taxLate: -30, rentPaid: 10, rentLate: -30, insPaid: 5, insMissed: -15 };
+  const grades = [
+    { label: '5등급', min: 0 },
+    { label: '1등급', min: 800 },
+    { label: '3등급', min: 500 },
+  ];
+  it('횟수 × 점수 + 가감점, 0~1000 사이', () => {
+    expect(creditScore({ taxPaid: 4, insMissed: 1 }, w)).toBe(525);
+    expect(creditScore({ taxLate: 30 }, w)).toBe(0);
+    expect(creditScore({ taxPaid: 100 }, w, 50)).toBe(1000);
+  });
+  it('등급: 높은 기준부터', () => {
+    expect(creditGrade(820, grades)).toBe('1등급');
+    expect(creditGrade(500, grades)).toBe('3등급');
+    expect(creditGrade(120, grades)).toBe('5등급');
+  });
+});

@@ -4,6 +4,9 @@ import { slotLabel, type ClassData } from '../../app/classData';
 import { useList, useRepo } from '../../app/session';
 import { StudentRepo } from '../../data/studentRepo';
 import { STARTER_TEMPLATE } from '../../data/template';
+import { CreditRepo } from '../../data/creditRepo';
+import { todaySeoul } from '../../domain/dates';
+import type { CreditSummary } from '../../data/types';
 import type { JoinRequest, MemberDoc } from '../../data/types';
 import { useAction, useToast } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
@@ -31,6 +34,16 @@ export function StudentSync({ data }: { data: ClassData }) {
     repo.ensureModules(data.modules, STARTER_TEMPLATE.modules).catch((e) => console.error('모듈 추가 실패', e));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repo, !!cls, data.loading, modTypes]);
+  // 신용등급: 모듈이 켜져 있으면 하루 한 번 다시 계산합니다(학급·학생 화면은 결과 문서만 읽음).
+  const creditOn = data.modules.some((m) => m.type === 'credit' && m.placement !== 'off');
+  useEffect(() => {
+    if (!creditOn) return;
+    const cr = new CreditRepo(repo);
+    repo.store
+      .get<CreditSummary>(cr.summaryPath)
+      .then((s) => (!s || s.to < todaySeoul() ? cr.compute() : null))
+      .catch((e) => console.error('신용등급 계산 실패', e));
+  }, [repo, creditOn]);
   useEffect(() => {
     if (members.loading) return;
     sr.syncModuleRoles(members.data, data.slots, data.modules).catch((e) => console.error('모듈 권한 맞추기 실패', e));

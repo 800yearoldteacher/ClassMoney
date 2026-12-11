@@ -3,6 +3,7 @@ import type { ClassData } from '../../app/classData';
 import { useDoc, useList, useRepo } from '../../app/session';
 import { ChangeTag, portfolio, useMarket } from '../../modules/stock/StockBoard';
 import { PolicyCard } from '../../modules/insurance/InsuranceBoard';
+import { MyCredit } from '../../modules/credit/CreditBoard';
 import { policyState } from '../../data/insuranceRepo';
 import { todaySeoul } from '../../domain/dates';
 import type { InsurancePolicy, StockHolding } from '../../data/types';
@@ -17,6 +18,7 @@ export function StudentExtras({ data, slotNo }: { data: ClassData; slotNo: numbe
     <>
       {moduleOn(data, 'stock') && <MyStocks data={data} slotNo={slotNo} />}
       {moduleOn(data, 'insurance') && <MyInsurance data={data} slotNo={slotNo} />}
+      {moduleOn(data, 'credit') && <MyCredit slotNo={slotNo} label={moduleOn(data, 'credit')!.label} />}
     </>
   );
 }
