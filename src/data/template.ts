@@ -38,7 +38,7 @@ export const STARTER_TEMPLATE: ClassTemplate = {
   lateFee: { name: '세금 연체료', method: 'rate', ratePercent: 5, compounding: 'simple', periodUnit: 'month' },
   jobs: [
     { name: '청소기', icon: '🧹', capacity: 4, salary: 200 },
-    { name: '경찰', icon: '👮', capacity: 2, salary: 200 },
+    { name: '경찰', icon: '👮', capacity: 2, salary: 200, modules: ['worklog'] },
     { name: '도우미', icon: '🙋', capacity: 4, qualification: '받아쓰기 70점·단원평가 70점', salary: 200 },
     { name: '문방구 사장님', icon: '✏️', capacity: 2, salary: 200 },
     { name: '국세청', icon: '🏛️', capacity: 1, salary: 200, modules: ['tax'] },
@@ -55,7 +55,7 @@ export const STARTER_TEMPLATE: ClassTemplate = {
     { type: 'payroll', label: '월급날 정산표', icon: '🧾', placement: 'off' },
     { type: 'snack', label: '간식소', icon: '🍪', placement: 'off' },
     { type: 'rent', label: '임대료', icon: '🏠', placement: 'off' },
-    { type: 'worklog', label: '업무 체크', icon: '✅', placement: 'off' },
+    { type: 'worklog', label: '업무 체크', icon: '✅', placement: 'board' },
     { type: 'seats', label: '자리', icon: '🪑', placement: 'off' },
     { type: 'stock', label: '주식 시장', icon: '📈', placement: 'off' },
     { type: 'insurance', label: '보험', icon: '🛡️', placement: 'off' },
