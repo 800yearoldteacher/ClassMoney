@@ -27,7 +27,7 @@ export function HomePage() {
         <Link className="tile" to="/student">
           <span className="icon"><UiIcon name="student" /></span>
           학생용
-          <span className="sub">디지털 통장(준비 중)</span>
+          <span className="sub">내 통장·맡은 일</span>
         </Link>
       </div>
       <div style={{ textAlign: 'center', marginTop: '2em' }} className="small muted">

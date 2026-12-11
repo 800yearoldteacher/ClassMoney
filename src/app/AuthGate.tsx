@@ -5,6 +5,7 @@ import { todaySeoul } from '../domain/dates';
 import { Loading, useAction } from '../ui/components';
 import { CreateClass } from '../pages/teacher/CreateClass';
 import { useSession } from './session';
+import { StudentRepo } from '../data/studentRepo';
 
 export function AuthGate({ mode, children }: { mode: 'teacher' | 'board'; children: ReactNode }) {
   const { backend, user, account, loading, error } = useSession();
@@ -146,7 +147,7 @@ function BoardSignIn() {
 }
 
 /** 앱이 열릴 때와 다시 볼 때(탭 전환·날짜 바뀜) 오늘까지의 회차를 한 번씩 만듭니다. */
-function RoundKeeper() {
+export function RoundKeeper() {
   const { repo } = useSession();
   useEffect(() => {
     if (!repo) return;
@@ -155,7 +156,13 @@ function RoundKeeper() {
       const today = todaySeoul();
       if (today === lastDay || document.visibilityState === 'hidden') return;
       lastDay = today;
-      repo.ensureRounds(today).catch((e) => {
+      (async () => {
+        const cls = await repo.getClass();
+        if (cls) repo.setMode(cls.mode);
+        await repo.ensureRounds(today);
+        // 디지털 모드: 납입일이 된 적금 자동이체(회차마다 한 번)
+        if (repo.digital) await new StudentRepo(repo).runAutopay(today);
+      })().catch((e) => {
         lastDay = '';
         console.error('회차 만들기 실패', e);
       });

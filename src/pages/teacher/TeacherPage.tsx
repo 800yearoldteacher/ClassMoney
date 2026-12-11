@@ -5,6 +5,8 @@ import { useSession } from '../../app/session';
 import { BankTeacher } from '../../modules/bank/BankTeacher';
 import { PayrollPage } from '../../modules/payroll/PayrollPage';
 import { PrintsPage } from './PrintsPage';
+import { StudentSync } from './StudentAccounts';
+import { WalletsPage } from './WalletsPage';
 import { TaxSettings } from '../../modules/tax/TaxSettings';
 import { TreasuryTeacher } from '../../modules/treasury/TreasuryTeacher';
 import { Loading } from '../../ui/components';
@@ -25,6 +27,8 @@ interface NavItem {
   label: string;
   /** 모듈 메뉴면 모듈 설정의 이름·그림을 씁니다(이름은 모두 설정값). */
   module?: ModuleType;
+  /** 디지털 모드에서만 보이는 메뉴 */
+  digitalOnly?: boolean;
 }
 
 const NAV: NavItem[] = [
@@ -35,6 +39,7 @@ const NAV: NavItem[] = [
   { to: 'seats', icon: 'navSeats', label: '자리', module: 'seats' },
   { to: 'rent', icon: 'navRent', label: '임대료', module: 'rent' },
   { to: 'worklog', icon: 'navWorklog', label: '업무 체크', module: 'worklog' },
+  { to: 'wallets', icon: 'navWallets' as UiIconName, label: '학생 통장', digitalOnly: true },
   { to: 'prints', icon: 'navPrints' as UiIconName, label: '인쇄물' },
   { to: 'students', icon: 'navStudents' as UiIconName, label: '학생·직업' },
   { to: 'tax', icon: 'navTax' as UiIconName, label: '세금·월급 주기' },
@@ -69,9 +74,10 @@ function TeacherShell() {
         </Link>
         <SignOutButton />
       </header>
+      <StudentSync data={data} />
       <div className="teacher-layout">
         <nav className="side-nav" aria-label="교사 메뉴">
-          {NAV.map((n) => {
+          {NAV.filter((n) => !n.digitalOnly || data.cls!.mode === 'digital').map((n) => {
             const mod = n.module ? data.modules.find((m) => m.type === n.module) : undefined;
             return (
               <NavLink key={n.to} to={`/teacher/${n.to}`} className={({ isActive }) => (isActive ? 'active' : '')}>
@@ -91,6 +97,7 @@ function TeacherShell() {
             <Route path="seats" element={<SeatsTeacher data={data} />} />
             <Route path="rent" element={<RentTeacher data={data} />} />
             <Route path="worklog" element={<WorklogTeacher data={data} />} />
+            <Route path="wallets" element={<WalletsPage data={data} />} />
             <Route path="prints" element={<PrintsPage data={data} />} />
             <Route path="students" element={<StudentsJobs data={data} />} />
             <Route path="tax" element={<TaxSettings data={data} />} />

@@ -28,7 +28,7 @@ export function RentTeacher({ data }: { data: ClassData }) {
       </h1>
       <p className="muted">
         세금과 따로 걷습니다. 나라 소유 자리를 빌린 학생만 임대료 판에 나옵니다(자리 → 소유·임대에서 세입자를 정합니다). 학생끼리 내는 임대료는 실물 모드에서 기록하지
-        않습니다.
+        않고, 디지털 모드에서는 학생이 직접 보냅니다(계약 현황에서 확인).
       </p>
       {!schedule.loading && !schedule.data ? (
         <div className="panel">

@@ -6,6 +6,11 @@ rules_version = '2';
 // - 학급 기기는 국세청·은행·간식소·임대료·업무 체크 기록에 필요한 문서만 만들고 고칩니다.
 // - 학급 설정(config), 자리 배치(seatMap), 간식소 설정은 교사만 바꿉니다.
 // - 장부(ledger)는 만들기만 되고, 고치기·지우기는 누구도 못 합니다.
+// 3단계(디지털 모드·학생 계정):
+// - 학급 코드 문서(classCodes)는 로그인 전에도 한 개씩만 읽을 수 있습니다(목록 읽기 불가).
+// - 학생은 가입 요청(joins)만 스스로 만들고, 교사가 승인해야 학급 멤버가 됩니다.
+// - 학생은 내 통장·내 거래만 읽고, 내 통장에서 빼는 쓰기(적금 납입, 허용된 임대료 송금)만 합니다.
+// - 담당 직업 모듈이 있는 학생(moduleRoles)은 학급 기기와 같은 범위로 씁니다.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -24,8 +29,41 @@ service cloud.firestore {
     function isMember(c) {
       return signedIn() && exists(memberPath(c));
     }
+    function me(c) {
+      return get(memberPath(c)).data;
+    }
     function isBoard(c) {
-      return isMember(c) && get(memberPath(c)).data.role == 'board';
+      return isMember(c) && me(c).role == 'board';
+    }
+    function isStudent(c) {
+      return isMember(c) && me(c).role == 'student';
+    }
+    // 담당 직업 모듈이 있는 학생: 학급 기기와 같은 범위로 씁니다.
+    function isOperator(c) {
+      return isStudent(c) && me(c).get('moduleRoles', []).size() > 0;
+    }
+    function isDevice(c) {
+      return isBoard(c) || isOperator(c);
+    }
+    function mySlot(c) {
+      return 'slot:' + string(me(c).slotNo);
+    }
+    function isMySlotNo(c, no) {
+      return isStudent(c) && string(me(c).slotNo) == string(no);
+    }
+    function oldBalance() {
+      return resource == null ? 0 : resource.data.get('balance', 0);
+    }
+    function staff(c) {
+      return isOwner(c) || isDevice(c);
+    }
+
+    // 학급 코드 → 학급 찾기(로그인 전 학생 화면). 한 개씩만 읽고, 교사만 씁니다.
+    match /classCodes/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if signedIn() && isOwner(request.resource.data.classId);
+      allow delete: if signedIn() && isOwner(resource.data.classId);
     }
 
     // 로그인한 사람이 어느 학급의 누구인지
@@ -34,7 +72,8 @@ service cloud.firestore {
       allow create: if signedIn()
         && isOwner(request.resource.data.classId)
         && ((request.auth.uid == uid && request.resource.data.role == 'teacher')
-            || request.resource.data.role == 'board');
+            || request.resource.data.role == 'board'
+            || request.resource.data.role == 'student');
       allow delete: if signedIn() && isOwner(resource.data.classId);
       allow update: if false;
     }
@@ -47,34 +86,77 @@ service cloud.firestore {
         && request.resource.data.ownerUid == resource.data.ownerUid;
       allow delete: if false;
 
-      // 장부: 만들기만
+      // 장부: 만들기만. 학생은 내 번호가 들어간 기록만 읽고, 내 통장에서 나가는 기록만 만듭니다.
       match /ledger/{id} {
-        allow read: if isMember(c);
-        allow create: if isOwner(c) || isBoard(c);
+        allow read: if staff(c) || (isStudent(c) && (resource.data.from == mySlot(c) || resource.data.to == mySlot(c)));
+        allow create: if staff(c) || (isStudent(c) && request.resource.data.from == mySlot(c));
         allow update, delete: if false;
+      }
+
+      // 학생 통장(디지털 모드). 교사·학급 기기·담당 학생은 자유롭게 씁니다.
+      // 일반 학생: 내 통장은 줄이기만(적금 납입·임대료 보내기),
+      //           다른 학생 통장은 같은 쓰기에서 만든 임대료 송금 기록만큼만 늘립니다.
+      match /wallets/{no} {
+        allow read: if staff(c) || isMySlotNo(c, no);
+        allow create, update: if staff(c)
+          || (isMySlotNo(c, no) && request.resource.data.balance < oldBalance())
+          || (isStudent(c) && rentCredit(c, no));
+        allow delete: if false;
+      }
+      function rentCredit(c, no) {
+        let ref = request.resource.data.lastRentRef;
+        let t = getAfter(/databases/$(database)/documents/classes/$(c)/rentP2P/$(ref)).data;
+        return !exists(/databases/$(database)/documents/classes/$(c)/rentP2P/$(ref))
+          && 'slot:' + string(t.from) == mySlot(c)
+          && string(t.to) == string(no)
+          && request.resource.data.balance == oldBalance() + t.amount;
+      }
+
+      // 학생끼리 임대료 보내기 기록: 보내는 학생 본인만 만들고, 고치거나 지우지 못합니다.
+      match /rentP2P/{id} {
+        allow read: if isMember(c);
+        allow create: if staff(c) || (isStudent(c) && 'slot:' + string(request.resource.data.from) == mySlot(c));
+        allow update, delete: if isOwner(c);
+      }
+
+      // 적금 계좌: 학생은 내 계좌의 납입 회차·자동이체 설정만 고칩니다.
+      match /bankAccounts/{id} {
+        allow read: if staff(c) || (isStudent(c) && isMySlotNo(c, resource.data.slotNo));
+        allow create: if staff(c);
+        allow update: if staff(c)
+          || (isMySlotNo(c, resource.data.slotNo)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['installments', 'autopay', 'autopayAmount']));
+        allow delete: if isOwner(c);
+      }
+
+      // 학생 가입 요청: 학생 본인이 만들고 읽으며, 교사가 승인·거절합니다.
+      match /joins/{uid} {
+        allow create, update: if signedIn() && request.auth.uid == uid && !isMember(c);
+        allow read: if signedIn() && (request.auth.uid == uid || isOwner(c));
+        allow delete: if isOwner(c);
       }
 
       // 간식소 물건: 학급 기기는 새로 등록하고, 판매로 재고만 바꿀 수 있습니다(바꾸기는 승인 대기함을 거침).
       match /snackItems/{id} {
-        allow create: if isBoard(c);
-        allow update: if isBoard(c)
+        allow create: if isDevice(c);
+        allow update: if isDevice(c)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'updatedAt']);
       }
 
       // 간식 바꾸기 요청: 학급 기기는 '대기' 상태로만 만듭니다(승인은 교사).
       match /snackChanges/{id} {
-        allow create: if isBoard(c) && request.resource.data.status == 'pending';
+        allow create: if isDevice(c) && request.resource.data.status == 'pending';
       }
 
       // 간식 요청: 학급 기기는 '요청함' 상태로만 만듭니다(상태 바꾸기는 교사).
       match /snackOrders/{id} {
-        allow create: if isBoard(c) && request.resource.data.status == 'requested';
+        allow create: if isDevice(c) && request.resource.data.status == 'requested';
       }
 
       match /{coll}/{id} {
-        allow read: if isMember(c);
-        allow write: if coll != 'ledger' && isOwner(c);
-        allow create, update: if isBoard(c)
+        allow read: if isMember(c) && !(coll in ['ledger', 'wallets', 'bankAccounts', 'joins']);
+        allow write: if !(coll in ['ledger', 'joins']) && isOwner(c);
+        allow create, update: if isDevice(c)
           && coll in ['rounds', 'arrears', 'treasury', 'summaries', 'bankAccounts', 'meta',
                       'worklog', 'snackSales', 'snackDays'];
       }

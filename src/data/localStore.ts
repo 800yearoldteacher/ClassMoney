@@ -170,6 +170,12 @@ export class LocalStore implements DocStore {
         get: async <T,>(path: string) => this.read<T>(path),
         set: (path, data) => void writes.push(() => this.writeSet(path, data)),
         update: (path, data) => void writes.push(() => this.writeUpdate(path, data)),
+        addNumber: (path, field, delta, extra) =>
+          void writes.push(() => {
+            const cur = (this.read<Record<string, unknown>>(path) ?? {}) as Record<string, unknown>;
+            const prev = typeof cur[field] === 'number' ? (cur[field] as number) : 0;
+            this.writeSet(path, { ...(extra ?? {}), [field]: prev + delta }, true);
+          }),
       };
       const result = await fn(tx);
       const backup = structuredClone(this.docs);

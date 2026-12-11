@@ -60,10 +60,17 @@ export function PayrollPage({ data }: { data: ClassData }) {
           </select>
         )}
       </div>
-      <p className="muted small no-print">
+      {cls.mode === 'digital' ? (
+        <p className="muted small no-print">
+          디지털 모드: [통장으로 월급 넣기]를 누르면 학생 통장에 <b>월급</b>이 들어가고, <b>밀린 세금·연체료</b>와 지금 열린 회차의 <b>이번 세금</b>(원천징수)이 함께
+          빠집니다. 표의 '세금 낸 뒤'가 통장에 남는 돈입니다.
+        </p>
+      ) : (
+        <p className="muted small no-print">
         실물 모드: 선생님은 <b>월급 전액</b>을 주고, 세금은 국세청이 따로 걷습니다. 다만 <b>밀린 세금과 연체료</b>는 월급에서 떼고 줍니다(오래된 체납부터 한 건씩
         통째로). 권종은 지급액 기준입니다.
       </p>
+      )}
 
       {recent.length === 0 && <NoRoundYet />}
 
@@ -107,14 +114,18 @@ export function PayrollPage({ data }: { data: ClassData }) {
                 className="btn green"
                 disabled={busy || sheet.hasSplitError || Object.keys(sheet.lines).length === 0}
                 onClick={() => {
-                  if (!confirm(`학생들에게 월급을 나눠 주었나요?\n지급액 합계 ${sheet.totals.net}${cls.currency}, 뗀 체납 ${sheet.totals.deduction}${cls.currency}를 장부와 나라 금고에 기록합니다.`)) return;
+                  const ask =
+                    cls.mode === 'digital'
+                      ? `학생 통장에 월급을 넣을까요?\n월급 ${sheet.totals.gross}${cls.currency}를 넣고, 밀린 세금 ${sheet.totals.deduction}${cls.currency}와 이번 세금(원천징수)을 뺍니다.`
+                      : `학생들에게 월급을 나눠 주었나요?\n지급액 합계 ${sheet.totals.net}${cls.currency}, 뗀 체납 ${sheet.totals.deduction}${cls.currency}를 장부와 나라 금고에 기록합니다.`;
+                  if (!confirm(ask)) return;
                   void run(async () => {
                     await repo.processPayroll(round.data!.id, sheet.lines, round.data!.dueDate, 'teacher');
                     toast.done('지급 완료로 기록했습니다.');
                   });
                 }}
               >
-                지급 완료 처리
+                {cls.mode === 'digital' ? '통장으로 월급 넣기' : '지급 완료 처리'}
               </button>
             )}
           </div>

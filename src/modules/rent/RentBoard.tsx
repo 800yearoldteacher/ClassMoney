@@ -1,12 +1,12 @@
 // 임대료 판(다했어요판 방식) + 임대료 관리(밀린 임대료, 계약 현황)
 import { useEffect, useMemo, useState } from 'react';
 import { actorLabel, slotLabel, type ClassData } from '../../app/classData';
-import { useDoc, useRepo } from '../../app/session';
+import { useDoc, useList, useRepo } from '../../app/session';
 import { formatKoreanDate, todaySeoul } from '../../domain/dates';
 import { seatRent } from '../../domain/seats';
 import { DEFAULT_RENT_CONFIG, RENT_SCHEDULE_ID, RentRepo } from '../../data/moduleRepos';
 import type { WithId } from '../../data/store';
-import type { Actor, InterestPolicyDoc, RentConfig, RoundDoc, RoundItemStatus, RoundsMeta } from '../../data/types';
+import type { Actor, InterestPolicyDoc, RentConfig, RentTransfer, RoundDoc, RoundItemStatus, RoundsMeta } from '../../data/types';
 import { useAction, useToast } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
 import { useSeatMap } from '../seats/SeatsTeacher';
@@ -247,7 +247,14 @@ function ArrearsList({ rids, data, actor, ctx }: { rids: string[]; data: ClassDa
 
 function Contracts({ data }: { data: ClassData }) {
   const { map, loading } = useSeatMap();
+  const repo = useRepo();
   const cls = data.cls!;
+  const digital = cls.mode === 'digital';
+  const meta = useDoc<RoundsMeta>(repo.path('meta', 'rounds'));
+  const rid = meta.data?.currentRent?.[RENT_SCHEDULE_ID] ?? null;
+  // 디지털 모드: 이번 회차에 학생끼리 보낸 임대료(작은 목록)
+  const transfers = useList<RentTransfer>(digital && rid ? repo.path('rentP2P') : null, { where: [{ field: 'roundId', op: '==', value: rid }] });
+  const sentSeats = new Set(transfers.data.map((t) => t.seatId));
   if (loading) return <p className="muted">불러오는 중…</p>;
   const seats = Object.values(map.seats).sort((a, b) => a.no - b.no);
   const nation = seats.filter((s) => s.owner === null && s.tenant !== null);
@@ -284,13 +291,21 @@ function Contracts({ data }: { data: ClassData }) {
       </div>
       <div className="panel">
         <h2>학생끼리 임대 ({between.length})</h2>
-        <p className="muted small">주인 학생에게 실물로 냅니다. 실물 모드에서는 앱에 납부를 기록하지 않습니다.</p>
-        {between.map((s) => (
-          <p key={s.no} className="small">
-            {s.no}번 자리: {label(s.owner)} → {label(s.tenant)} · {seatRent(s, map, cls.minUnit, cls.rounding)}
-            {cls.currency}
-          </p>
-        ))}
+        <p className="muted small">
+          {digital
+            ? '세입자 학생이 학생용 화면의 [임대료 보내기]로 집주인 학생 통장에 보냅니다. 이번 회차에 보냈는지 여기서 확인합니다.'
+            : '주인 학생에게 실물로 냅니다. 실물 모드에서는 앱에 납부를 기록하지 않습니다.'}
+        </p>
+        {Object.entries(map.seats)
+          .filter(([, s]) => s.owner !== null && s.tenant !== null)
+          .sort((a, b) => a[1].no - b[1].no)
+          .map(([id, s]) => (
+            <p key={id} className="small">
+              {s.no}번 자리: {label(s.owner)} ← {label(s.tenant)} · {seatRent(s, map, cls.minUnit, cls.rounding)}
+              {cls.currency}
+              {digital && rid && (sentSeats.has(id) ? <span className="badge paid" style={{ marginLeft: 6 }}>이번 회차 보냄</span> : <span className="badge wait" style={{ marginLeft: 6 }}>아직</span>)}
+            </p>
+          ))}
       </div>
     </div>
   );

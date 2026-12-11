@@ -25,7 +25,15 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
 }
 
 /** 4자리 잠금번호 입력 */
-export function LockPad({ onSubmit, title = '잠금번호 4자리' }: { onSubmit: (pin: string) => Promise<boolean>; title?: string }) {
+export function LockPad({
+  onSubmit,
+  title = '잠금번호 4자리',
+  wrongText = '번호가 맞지 않습니다',
+}: {
+  onSubmit: (pin: string) => Promise<boolean>;
+  title?: string;
+  wrongText?: string;
+}) {
   const [pin, setPin] = useState('');
   const [wrong, setWrong] = useState(false);
   const busy = useRef(false);
@@ -55,7 +63,7 @@ export function LockPad({ onSubmit, title = '잠금번호 4자리' }: { onSubmit
       </div>
       {wrong && (
         <p style={{ textAlign: 'center', color: 'var(--arrears)', fontWeight: 700 }} role="alert">
-          번호가 맞지 않습니다
+          {wrongText}
         </p>
       )}
       <div className="keypad">

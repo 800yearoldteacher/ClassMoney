@@ -6,6 +6,7 @@ import type { WithId } from '../../data/store';
 import type { Job, Slot } from '../../data/types';
 import { Modal, useAction, useToast } from '../../ui/components';
 import { Icon } from '../../ui/icons';
+import { AccountCell, JoinRequestsPanel } from './StudentAccounts';
 
 export function StudentsJobs({ data }: { data: ClassData }) {
   const counts = new Map<string, number>();
@@ -17,6 +18,7 @@ export function StudentsJobs({ data }: { data: ClassData }) {
       <div className="notice small" style={{ marginBottom: '1em' }}>
         학생은 <b>번호와 별명</b>으로만 저장합니다. 실명은 넣지 마세요.
       </div>
+      <JoinRequestsPanel data={data} />
       <div className="row" style={{ alignItems: 'flex-start', gap: '1.2em' }}>
         <div className="panel" style={{ flex: '1 1 420px', margin: 0 }}>
           <h2>학생 번호 칸</h2>
@@ -30,11 +32,12 @@ export function StudentsJobs({ data }: { data: ClassData }) {
                   <th>번호</th>
                   <th>별명</th>
                   <th>직업</th>
+                  <th>계정</th>
                 </tr>
               </thead>
               <tbody>
                 {data.slots.map((s) => (
-                  <SlotRow key={s.no} slot={s} jobs={data.jobs} counts={counts} />
+                  <SlotRow key={s.no} slot={s} jobs={data.jobs} counts={counts} data={data} />
                 ))}
               </tbody>
             </table>
@@ -46,7 +49,7 @@ export function StudentsJobs({ data }: { data: ClassData }) {
   );
 }
 
-function SlotRow({ slot, jobs, counts }: { slot: WithId<Slot>; jobs: WithId<Job>[]; counts: Map<string, number> }) {
+function SlotRow({ slot, jobs, counts, data }: { slot: WithId<Slot>; jobs: WithId<Job>[]; counts: Map<string, number>; data: ClassData }) {
   const repo = useRepo();
   const { run } = useAction();
   const [nick, setNick] = useState(slot.nickname);
@@ -93,6 +96,9 @@ function SlotRow({ slot, jobs, counts }: { slot: WithId<Slot>; jobs: WithId<Job>
             );
           })}
         </select>
+      </td>
+      <td>
+        <AccountCell data={data} no={slot.no} />
       </td>
     </tr>
   );

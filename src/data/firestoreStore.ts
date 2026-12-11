@@ -5,11 +5,14 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  documentId,
   getDoc,
   getDocs,
   getFirestore,
+  increment,
   initializeFirestore,
   limit,
+  limitToLast,
   onSnapshot,
   orderBy,
   persistentLocalCache,
@@ -23,7 +26,7 @@ import {
   type Firestore,
   type QueryConstraint,
 } from 'firebase/firestore';
-import { DELETE_FIELD, timeOrderedId, type DocStore, type ListOptions, type Tx, type WithId } from './store';
+import { DELETE_FIELD, ID_FIELD, timeOrderedId, type DocStore, type ListOptions, type Tx, type WithId } from './store';
 
 function withId<T>(snap: DocumentSnapshot): WithId<T> | null {
   return snap.exists() ? ({ ...(snap.data() as T), id: snap.id } as WithId<T>) : null;
@@ -60,8 +63,9 @@ export class FirestoreStore implements DocStore {
   private constraints(opts: ListOptions = {}): QueryConstraint[] {
     const c: QueryConstraint[] = [];
     for (const w of opts.where ?? []) c.push(where(w.field, w.op, w.value));
-    if (opts.orderBy) c.push(orderBy(opts.orderBy.field, opts.orderBy.dir ?? 'asc'));
+    if (opts.orderBy) c.push(orderBy(opts.orderBy.field === ID_FIELD ? documentId() : opts.orderBy.field, opts.orderBy.dir ?? 'asc'));
     if (opts.limit !== undefined) c.push(limit(opts.limit));
+    if (opts.limitToLast !== undefined) c.push(limitToLast(opts.limitToLast));
     return c;
   }
 
@@ -108,6 +112,7 @@ export class FirestoreStore implements DocStore {
         get: async <T,>(path: string) => withId<T>(await t.get(doc(this.db, path))),
         set: (path, data) => void t.set(doc(this.db, path), clean(data)),
         update: (path, data) => void t.update(doc(this.db, path), mapUpdate(data)),
+        addNumber: (path, field, delta, extra) => void t.set(doc(this.db, path), { ...(extra ?? {}), [field]: increment(delta) }, { merge: true }),
       };
       return fn(tx);
     });

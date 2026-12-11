@@ -170,7 +170,7 @@ roundToUnit(x, minUnit, mode):
 - 학급 기기와 담당 직업 학생은 자기 모듈의 '기록 추가'만 할 수 있습니다(예: 국세청 → 회차 항목의 status 변경).
   1차 규칙(`firestore.rules`): 학급 기기는 rounds·arrears·treasury·summaries·bankAccounts·meta의 만들기·고치기와 ledger 만들기만 허용합니다.
   학급 기기에서는 판에 들어갈 때 고른 담당 학생을 `createdBy`에 남깁니다(학생 개인 인증은 3단계).
-- 학생은 자기 `wallets`, `bankAccounts`, 자기 관련 `ledger`만 읽습니다.
+- 학생은 자기 `wallets`, `bankAccounts`, 자기 관련 `ledger`만 읽습니다(3단계 규칙에 반영).
 - `ledger`는 생성만 허용하고, 수정·삭제는 막습니다.
 - 학생 송금은 허용된 목적(`rent`)과 계약 상대에게만 허용합니다.
 
@@ -214,3 +214,26 @@ classes/{classId}/schedules/rent-main            // 임대료 주기(= 임대 �
 - **임대료 장부 칸**: '나라 금고 포함'이면 `treasury`(금고 수입), 아니면 `rent`(따로 모음, `summaries/rent`). 항목마다 `bucket`을 남겨, 설정을 바꿔도 취소는 원래 칸에서 합니다.
 - **자리 매매**: 나라 자리를 학생에게 팔면 `seat_sale` 장부 기록(학생 → 나라 금고)과 주인 변경. 학생끼리 매매·임대는 실물 모드에서 기록하지 않습니다.
 - `meta/rounds`에 `currentRent{scheduleId: roundId}`, `recentRent[]`(최근 30개)를 더했습니다.
+
+## 3단계 추가: 학생 계정·디지털 통장 (2026-12-11)
+
+```
+classCodes/{CODE}                                // 로그인 전 학생 화면이 읽는 공개 문서(한 개씩만 읽기, 목록 불가)
+  classId, name, studentCount, gens{slotNo: n}, states{slotNo: "active"|"none"}, updatedAt
+classes/{classId}/joins/{uid}                    // 학생 가입 요청(학생 본인이 만들고, 교사가 승인·거절하며 지움)
+  slotNo, nickname, gen, at
+classes/{classId}/wallets/{slotNo}               // 학생 통장(디지털 모드)
+  balance, updatedAt, lastRentRef?(학생끼리 임대료 보낼 때 보안 규칙 확인용)
+classes/{classId}/rentP2P/{rentRoundId}_{seatId} // 학생끼리 임대료 보낸 기록(회차·자리마다 한 번)
+  roundId, seatId, seatNo, from, to, amount, ledgerId, at
+```
+
+- **학생 로그인**: Firebase 이메일/비밀번호 방식을 가상 주소로 씁니다. 주소 `s-{학급코드 소문자}-{번호}-{세대}@students.classmoney.app`, 비밀번호 `{PIN}#{학급코드}`. PIN 초기화는 `classCodes.gens[번호]`를 하나 올려 새 주소로 다시 가입하게 합니다(관리자 SDK 없이).
+- **승인**: `members/{uid}`(role `student`, slotNo, moduleRoles), `accounts/{uid}`(slotNo 포함), 번호 칸(uid, nickname), `classCodes.states`를 쓰고 가입 요청을 지웁니다.
+- **moduleRoles**: 교사 화면이 열릴 때 직업·모듈 담당에 맞춰 다시 맞춥니다. 비어 있지 않으면 보안 규칙에서 학급 기기와 같은 범위로 씁니다.
+- **통장 잔액**: `ledgerWrite`가 `from`/`to`의 `slot:N`만큼 `wallets/N.balance`를 증감(Firestore `increment`)합니다. 취소 기록도 같은 함수를 거치므로 잔액이 자동으로 되돌아옵니다.
+- **장부 유형 추가**: `rent_p2p`(학생 → 학생 임대료), `adjust`(교사 넣기·빼기).
+- **원천징수**: 디지털 월급 처리 때 열린 세금 회차의 `due` 항목을 `paid`로 바꾸고 `payout.withheld[{rid, key, amount}]`에 남깁니다. 월급 취소 시 그 항목을 `due`로 되돌립니다.
+- **자동이체**: `bankAccounts`에 `autopay`, `autopayAmount`. 앱이 열릴 때(교사·학급 기기는 전체, 학생은 자기 계좌) 납입일이 된 회차를 한 번 넣습니다. 잔액이 모자라면 넣지 않고, 다음 회차 날이 지나면 미납이 됩니다.
+- **최근 거래 읽기**: 문서 ID가 시간순(시각 + 같은 기기 안 순번 + 무작위)이므로 `orderBy(documentId) + limitToLast(n)`로 복합 색인 없이 읽습니다.
+- **보안 규칙(3단계)**: 학생은 내 통장·내 계좌·내 번호가 들어간 장부만 읽습니다. 쓰기는 ① 내 통장 줄이기, ② 내 계좌의 `installments`·`autopay`·`autopayAmount`, ③ `from`이 나인 장부·임대료 송금 기록 만들기, ④ 같은 쓰기에서 만든 `rentP2P` 금액만큼 집주인 통장 늘리기만 허용합니다.

@@ -124,6 +124,8 @@ export interface RoundDoc {
     ledgerIds: string[];
     /** 지급 취소 때 취소 기록을 만들기 위한 원래 기록 요약 */
     entries: LedgerRef[];
+    /** 디지털 모드: 월급에서 원천징수한 세금 회차 항목(지급 취소 때 '낼 차례'로 되돌림) */
+    withheld?: { rid: string; key: string; amount: number }[];
   } | null;
 }
 
@@ -168,6 +170,10 @@ export type LedgerType =
   | 'seat_sale'
   | 'rent'
   | 'rent_late_fee'
+  /** 학생끼리 임대료(디지털 모드: 세입자 → 집주인 학생) */
+  | 'rent_p2p'
+  /** 교사가 통장에 넣거나 뺌(시작 자금, 상·벌 등) */
+  | 'adjust'
   | 'reversal';
 
 export type LedgerBucket = 'treasury' | 'bank' | 'payroll' | 'rent';
@@ -259,6 +265,49 @@ export interface BankAccount {
   depositLedgerId: string | null;
   status: AccountStatus;
   payout: { principal: number; interest: number; at: string; by: Actor; early: boolean; ledgerIds: string[] } | null;
+  /** 디지털 모드 적금 자동이체: 켜면 납입일에 통장에서 autopayAmount를 넣습니다(잔액이 모자라면 넣지 않음). */
+  autopay?: boolean;
+  autopayAmount?: number;
+}
+
+// ── 디지털 모드: 학생 통장·학생 가입 ─────────────────────
+
+/** wallets/{번호}: 학생 통장 잔액(장부 기록과 함께 자동으로 바뀜) */
+export interface Wallet {
+  balance: number;
+  updatedAt: string;
+}
+
+/** classCodes/{학급코드}: 로그인 전 학생이 읽는 공개 문서(별명·잔액 같은 정보는 넣지 않음) */
+export interface ClassCodeDoc {
+  classId: string;
+  name: string;
+  studentCount: number;
+  /** 번호별 계정 세대(PIN 초기화마다 1씩 늘어 새 계정을 만듭니다) */
+  gens: Record<string, number>;
+  /** 번호별 가입 상태 */
+  states: Record<string, 'none' | 'active'>;
+  updatedAt: string;
+}
+
+/** joins/{uid}: 학생 가입 요청(교사 승인 대기) */
+export interface JoinRequest {
+  slotNo: number;
+  nickname: string;
+  gen: number;
+  at: string;
+}
+
+/** rentP2P/{임대료 회차 ID}_{자리 ID}: 학생끼리 임대료를 보낸 기록(한 회차에 한 번) */
+export interface RentTransfer {
+  roundId: string;
+  seatId: string;
+  seatNo: number;
+  from: number;
+  to: number;
+  amount: number;
+  ledgerId: string;
+  at: string;
 }
 
 /** accounts/{uid}: 로그인한 사람이 어느 학급의 누구인지 */
@@ -266,6 +315,8 @@ export interface AccountIndex {
   classId: string;
   role: 'teacher' | 'board' | 'student';
   label: string;
+  /** 학생이면 번호 */
+  slotNo?: number;
 }
 
 export interface MemberDoc {

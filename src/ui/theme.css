@@ -911,3 +911,64 @@ table.grid tfoot td {
   font-weight: 800;
   margin: 0;
 }
+
+/* ── 학생 통장 ── */
+.ledger-list {
+  list-style: none;
+  margin: 0 0 0.6em;
+  padding: 0;
+}
+.ledger-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  padding: 0.55em 0.2em;
+  border-bottom: 1px solid var(--line);
+}
+.ledger-date {
+  color: var(--ink-soft);
+  font-size: 0.85em;
+  min-width: 4.5em;
+}
+.ledger-memo {
+  flex: 1;
+}
+.ledger-amt {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ledger-amt.plus {
+  color: var(--paid);
+}
+.ledger-amt.minus {
+  color: var(--arrears);
+}
+.wallet-card {
+  background: linear-gradient(135deg, var(--forest), #3f8a64);
+  color: #fff;
+  border-radius: var(--radius-lg);
+  padding: 1.2em 1.4em;
+  box-shadow: var(--shadow);
+  margin-bottom: 1em;
+}
+.wallet-card .label {
+  opacity: 0.85;
+}
+.wallet-card .balance {
+  font-size: 2.6rem;
+  font-weight: 900;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.num-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 0.5em;
+  margin: 0.6em 0;
+}
+.num-grid .btn {
+  min-height: 56px;
+  font-size: 1.3rem;
+  font-weight: 800;
+}

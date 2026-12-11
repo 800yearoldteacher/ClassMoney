@@ -17,6 +17,7 @@ export const UI_ICONS = {
   navSnack: '🍪',
   navSeats: '🪑',
   navPrints: '🖨️',
+  navWallets: '👛',
   navRent: '🏠',
   navWorklog: '✅',
   navStudents: '🧒',

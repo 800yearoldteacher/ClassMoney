@@ -20,6 +20,8 @@ export function useClassData(): ClassData {
   const slots = useList<Slot>(repo.path('slots'));
   const jobs = useList<Job>(repo.path('jobs'));
   const modules = useList<ModuleDoc>(repo.path('modules'));
+  // 디지털 모드면 장부 기록과 함께 통장 잔액도 바뀌게 저장소에 알려 줍니다.
+  if (cls.data) repo.setMode(cls.data.mode);
   return useMemo(() => {
     const sortedSlots = [...slots.data].sort((a, b) => a.no - b.no);
     const sortedJobs = [...jobs.data].sort((a, b) => a.order - b.order);

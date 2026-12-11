@@ -11,9 +11,15 @@ export interface Where {
 
 export interface ListOptions {
   where?: Where[];
+  /** field에 ID_FIELD를 주면 문서 ID 순서(시간순 ID라 만든 순서와 같음). 색인을 따로 만들 필요가 없습니다. */
   orderBy?: { field: string; dir?: 'asc' | 'desc' };
   limit?: number;
+  /** 정렬한 결과의 마지막 N개(orderBy 필요). 문서 ID 순서와 함께 쓰면 '최근 N개'를 색인 없이 읽습니다. */
+  limitToLast?: number;
 }
+
+/** orderBy에서 '문서 ID 순서'를 뜻하는 이름 */
+export const ID_FIELD = '__id__';
 
 /** 문서 데이터에는 항상 id가 붙어 나옵니다. */
 export type WithId<T> = T & { id: string };
@@ -23,6 +29,8 @@ export interface Tx {
   set(path: string, data: object): void;
   /** 점(.)으로 이어진 키는 안쪽 값만 바꿉니다. 예: { 'items.3.status': 'paid' } */
   update(path: string, data: Record<string, unknown>): void;
+  /** 숫자 칸에 더하기(문서가 없으면 만듭니다). 통장 잔액처럼 읽지 않고 바꿀 때 씁니다. */
+  addNumber(path: string, field: string, delta: number, extra?: Record<string, unknown>): void;
 }
 
 export interface DocStore {
@@ -42,10 +50,22 @@ export interface DocStore {
 }
 
 /** 시간 순서로 정렬되는 문서 ID */
+let lastMs = 0;
+let seq = 0;
+/** 시간순 문서 ID: 시각(9자) + 같은 기기 안 순번(3자) + 무작위(4자). 같은 1000분의 1초에 만들어도 만든 순서대로 정렬됩니다. */
 export function timeOrderedId(): string {
-  const t = Date.now().toString(36).padStart(9, '0');
-  const r = Math.random().toString(36).slice(2, 8).padEnd(6, '0');
-  return `${t}${r}`;
+  let ms = Date.now();
+  if (ms <= lastMs) {
+    ms = lastMs;
+    seq++;
+  } else {
+    lastMs = ms;
+    seq = 0;
+  }
+  const t = ms.toString(36).padStart(9, '0');
+  const n = seq.toString(36).padStart(3, '0');
+  const r = Math.random().toString(36).slice(2, 6).padEnd(4, '0');
+  return `${t}${n}${r}`;
 }
 
 // ── 어댑터가 함께 쓰는 도우미 ──────────────────────────────
@@ -85,14 +105,16 @@ export function applyListOptions<T>(docs: T[], opts: ListOptions = {}): T[] {
   let out = docs.filter((d) => (opts.where ?? []).every((w) => matchesWhere(d, w)));
   if (opts.orderBy) {
     const { field, dir = 'asc' } = opts.orderBy;
+    const f = field === ID_FIELD ? 'id' : field;
     out = [...out].sort((a, b) => {
-      const av = getField(a, field) as string | number;
-      const bv = getField(b, field) as string | number;
+      const av = getField(a, f) as string | number;
+      const bv = getField(b, f) as string | number;
       const c = av < bv ? -1 : av > bv ? 1 : 0;
       return dir === 'asc' ? c : -c;
     });
   }
   if (opts.limit !== undefined) out = out.slice(0, opts.limit);
+  if (opts.limitToLast !== undefined) out = out.slice(Math.max(0, out.length - opts.limitToLast));
   return out;
 }
 

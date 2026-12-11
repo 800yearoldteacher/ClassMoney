@@ -14,6 +14,7 @@ import type {
   BankAccount,
   BankProduct,
   BankSummary,
+  ClassCodeDoc,
   ClassDoc,
   InterestPolicyDoc,
   Job,
@@ -31,6 +32,7 @@ import type {
   Slot,
   TaxDoc,
   TreasurySummary,
+  Wallet,
 } from './types';
 
 const nowISO = () => new Date().toISOString();
@@ -67,10 +69,23 @@ export interface PayoutPreview {
 export class ClassRepo {
   readonly store: DocStore;
   readonly classId: string;
+  /**
+   * 디지털 모드면 장부 기록에 학생(slot:번호)이 들어갈 때 그 학생 통장(wallets) 잔액도 함께 바꿉니다.
+   * 화면이 학급 문서를 읽으면 setMode로 맞춥니다.
+   */
+  digital = false;
 
   constructor(store: DocStore, classId: string) {
     this.store = store;
     this.classId = classId;
+  }
+
+  setMode(mode: ClassDoc['mode']) {
+    this.digital = mode === 'digital';
+  }
+
+  walletPath(slotNo: number | string) {
+    return this.path('wallets', String(slotNo));
   }
 
   path(...segs: (string | number)[]): string {
@@ -114,6 +129,8 @@ export class ClassRepo {
     await store.set(repo.path('members', ownerUid), member);
     const index: AccountIndex = { classId, role: 'teacher', label: '선생님' };
     await store.set(`accounts/${ownerUid}`, index);
+    const codeDoc: ClassCodeDoc = { classId, name: cls.name, studentCount: cls.studentCount, gens: {}, states: {}, updatedAt: nowISO() };
+    await store.set(`classCodes/${cls.classCode}`, codeDoc);
 
     const writes: Promise<void>[] = [];
     for (let no = 1; no <= tpl.studentCount; no++) {
@@ -240,7 +257,7 @@ export class ClassRepo {
   // ── 장부 ──────────────────────────────────────────────
 
   /** 장부 기록 하나(트랜잭션 안에서). 모듈 저장소도 이 함수로만 장부를 씁니다. */
-  ledgerWrite(tx: Tx, input: LedgerInput): string {
+  ledgerWrite(tx: Tx, input: LedgerInput, walletExtra?: Record<string, unknown>): string {
     const id = this.store.newId();
     const createdAt = nowISO();
     const entry: LedgerEntry = {
@@ -255,7 +272,23 @@ export class ClassRepo {
       treasuryAt: input.bucket === 'treasury' ? createdAt : null,
     };
     tx.set(this.path('ledger', id), entry);
+    if (this.digital) {
+      const now = nowISO();
+      const slotOf = (who: string) => (who.startsWith('slot:') ? who.slice(5) : null);
+      const from = slotOf(entry.from);
+      const to = slotOf(entry.to);
+      if (from) tx.addNumber(this.walletPath(from), 'balance', -entry.amount, { updatedAt: now, ...walletExtra });
+      if (to) tx.addNumber(this.walletPath(to), 'balance', entry.amount, { updatedAt: now, ...walletExtra });
+    }
     return id;
+  }
+
+  /** 디지털 모드에서 학생 통장 잔액이 충분한지 확인합니다(트랜잭션 안, 쓰기 전에 부름). */
+  async assertBalance(tx: Tx, slotNo: number, amount: number, currency = '') {
+    if (!this.digital) return;
+    const w = await tx.get<Wallet>(this.walletPath(slotNo));
+    const bal = w?.balance ?? 0;
+    if (bal < amount) throw new AppError(`통장 잔액이 모자랍니다(잔액 ${bal}${currency}, 필요 ${amount}${currency}).`);
   }
 
   /** 취소 기록: 원래 기록과 반대 방향으로 같은 금액을 남깁니다. */
@@ -514,7 +547,10 @@ export class ClassRepo {
     });
   }
 
-  /** 월급 지급 완료 처리: 월급 발행, 체납·연체료 정산을 장부와 나라 금고에 남깁니다. */
+  /**
+   * 월급 지급 완료 처리: 월급 발행, 체납·연체료 정산을 장부와 나라 금고에 남깁니다.
+   * 디지털 모드에서는 통장에 월급이 들어가고, 지금 열린 세금 회차의 '낼 차례' 세금을 함께 떼어 냅니다(원천징수).
+   */
   async processPayroll(rid: string, lines: Record<string, PayrollLine>, asOf: ISODate, by: Actor) {
     await this.store.transaction(async (tx) => {
       const round = await tx.get<RoundDoc>(this.path('rounds', rid));
@@ -526,11 +562,23 @@ export class ClassRepo {
       for (const a of arrearsDocs) {
         if (!a || a.settledAt || a.cancelledAt) throw new AppError('체납 정보가 바뀌었습니다. 정산표를 새로 불러온 뒤 다시 눌러 주세요.');
       }
+      // 디지털 모드: 원천징수할 세금 회차(쓰기 전에 모두 읽음)
+      const taxRounds: { rid: string; round: RoundDoc; name: string }[] = [];
+      if (this.digital) {
+        const meta = await tx.get<RoundsMeta>(this.path('meta', 'rounds'));
+        for (const [taxId, trid] of Object.entries(meta?.currentTax ?? {})) {
+          const tr = await tx.get<RoundDoc>(this.path('rounds', trid));
+          const tax = await tx.get<TaxDoc>(this.path('taxes', taxId));
+          if (tr && !tr.closedAt) taxRounds.push({ rid: trid, round: tr, name: tax?.name ?? '세금' });
+        }
+      }
       const entries: LedgerRef[] = [];
+      const withheld: { rid: string; key: string; amount: number }[] = [];
       let income = 0;
       const add = (input: LedgerInput) => {
         const id = this.ledgerWrite(tx, input);
         entries.push({ id, amount: input.amount, from: input.from, to: input.to, bucket: input.bucket });
+        return id;
       };
       for (const [slotKey, line] of Object.entries(lines)) {
         const who = `slot:${slotKey}`;
@@ -538,12 +586,20 @@ export class ClassRepo {
         if (line.principal > 0) add({ type: 'tax_arrears', amount: line.principal, from: who, to: 'treasury', bucket: 'treasury', refType: 'round', refId: rid, memo: '밀린 세금(월급에서 뗌)', createdBy: by });
         if (line.lateFee > 0) add({ type: 'late_fee', amount: line.lateFee, from: who, to: 'treasury', bucket: 'treasury', refType: 'round', refId: rid, memo: '연체료(월급에서 뗌)', createdBy: by });
         income += line.principal + line.lateFee;
+        for (const t of taxRounds) {
+          const item = t.round.items[slotKey];
+          if (!item || item.status !== 'due' || item.amount <= 0) continue;
+          const ledgerId = add({ type: 'tax', amount: item.amount, from: who, to: 'treasury', bucket: 'treasury', refType: 'round', refId: t.rid, memo: `${t.name} ${t.round.dueDate}(월급에서 원천징수)`, createdBy: by });
+          tx.update(this.path('rounds', t.rid), { [`items.${slotKey}`]: { ...item, status: 'paid', at: nowISO(), by, ledgerId } as RoundItem });
+          withheld.push({ rid: t.rid, key: slotKey, amount: item.amount });
+          income += item.amount;
+        }
       }
       for (const id of arrearsIds) tx.update(this.path('arrears', id), { settledAt: nowISO(), settledRoundId: rid });
       if (income) this.writeTreasury(tx, treasury, income, 0);
       tx.update(this.path('rounds', rid), {
         closedAt: nowISO(),
-        payout: { processedAt: nowISO(), processedBy: by, asOf, lines, ledgerIds: entries.map((e) => e.id), entries },
+        payout: { processedAt: nowISO(), processedBy: by, asOf, lines, ledgerIds: entries.map((e) => e.id), entries, ...(withheld.length ? { withheld } : {}) },
       });
     });
   }
@@ -561,6 +617,9 @@ export class ClassRepo {
       }
       for (const line of Object.values(round.payout.lines)) {
         for (const id of line.arrearsIds) tx.update(this.path('arrears', id), { settledAt: null, settledRoundId: null });
+      }
+      for (const w of round.payout.withheld ?? []) {
+        tx.update(this.path('rounds', w.rid), { [`items.${w.key}.status`]: 'due', [`items.${w.key}.at`]: null, [`items.${w.key}.by`]: null, [`items.${w.key}.ledgerId`]: null });
       }
       if (income) this.writeTreasury(tx, treasury, income, 0);
       tx.update(this.path('rounds', rid), { closedAt: null, payout: null });
@@ -609,6 +668,7 @@ export class ClassRepo {
     if (max && amount > max) throw new AppError(`${max}${cls.currency}까지만 넣을 수 있습니다.`);
     const id = this.store.newId();
     await this.store.transaction(async (tx) => {
+      await this.assertBalance(tx, slotNo, amount, cls.currency);
       const ledgerId = this.ledgerWrite(tx, {
         type: 'bank_deposit',
         amount,
@@ -693,6 +753,7 @@ export class ClassRepo {
       if (product?.installmentMax && amount > product.installmentMax) throw new AppError(`${product.installmentMax}${cls.currency}까지만 넣을 수 있습니다.`);
       const ins = acc.installments.find((i) => i.n === n);
       if (!ins) throw new AppError('회차를 찾을 수 없습니다.');
+      await this.assertBalance(tx, acc.slotNo, amount, cls.currency);
       const dates = acc.installments.map((i) => i.dueDate);
       const state = installmentState(dates, n, acc.maturityDate, ins.paid, today);
       if (state !== 'open') {

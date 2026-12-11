@@ -117,11 +117,24 @@ export function ClassSettings({ data }: { data: ClassData }) {
             <input type="radio" checked={cls.mode === 'physical'} onChange={() => run(() => repo.updateClass({ mode: 'physical' }))} />
             실물 모드 <span className="muted small">(모형화폐 사용, 앱은 결과만 기록)</span>
           </label>
-          <label className="row muted" style={{ gap: '0.4em' }}>
-            <input type="radio" disabled checked={cls.mode === 'digital'} readOnly />
-            디지털 모드 <span className="small">(학생 개인 통장 — 3단계에서 만듭니다)</span>
+          <label className="row" style={{ gap: '0.4em' }}>
+            <input
+              type="radio"
+              checked={cls.mode === 'digital'}
+              onChange={() =>
+                confirm(
+                  '디지털 모드로 바꿉니다.\n\n• 이제부터 장부에 학생이 들어가는 기록(월급·세금·예적금·간식·임대료)은 학생 통장 잔액에도 반영됩니다.\n• 지금까지의 실물 거래는 통장에 들어가지 않으므로, [학생 통장]에서 시작 금액을 넣어 주세요.\n\n계속할까요?',
+                ) && run(() => repo.updateClass({ mode: 'digital' }))
+              }
+            />
+            디지털 모드 <span className="muted small">(학생 개인 통장, 월급 입금·원천징수·자동이체)</span>
           </label>
         </div>
+        {cls.mode === 'digital' && (
+          <p className="notice info small" style={{ marginBottom: 0 }}>
+            학생은 학생용 화면에서 학급 코드 <b>{cls.classCode}</b>로 가입하고, 교사용 → 학생·직업에서 승인합니다. 잔액은 교사용 → 학생 통장에서 봅니다.
+          </p>
+        )}
       </div>
 
       <AppIconPanel />
