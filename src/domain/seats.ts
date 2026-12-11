@@ -193,13 +193,15 @@ export function seatScore(seat: { x: number; y: number }, landmarks: readonly Pr
 
 /** 자리 임대료: 직접 입력 / 선호도 조사형(기본 + 선호 1명당 금액 × 인원) / 자동 계산형(기본 + 점수 × 1점당 금액) */
 export function seatRent(
-  seat: { manualRent: number | null; prefCount: number; x?: number; y?: number },
+  seat: { manualRent: number | null; prefCount: number; x?: number; y?: number; auctionRent?: number | null },
   s: PriceSettings,
   minUnit: number,
   rounding: RoundingMode,
 ): number {
   let raw: number;
-  if (s.priceMode === 'manual') raw = seat.manualRent ?? s.baseRent;
+  // 빌리기 경매로 정해진 임대료가 있으면 가격 방식과 상관없이 그 값(세입자가 바뀌면 지워짐)
+  if (seat.auctionRent !== undefined && seat.auctionRent !== null) raw = seat.auctionRent;
+  else if (s.priceMode === 'manual') raw = seat.manualRent ?? s.baseRent;
   else if (s.priceMode === 'auto') {
     const lms = Array.isArray(s.landmarks) ? s.landmarks : Object.values(s.landmarks ?? {});
     const score = seatScore({ x: seat.x ?? 0, y: seat.y ?? 0 }, lms, s.width ?? 20, s.height ?? 14);

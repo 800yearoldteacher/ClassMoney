@@ -382,9 +382,11 @@ export class SeatRepo {
   }
 
   /** 자리 한 곳의 소유·임대·가격 정보 */
-  async updateSeat(seatId: string, data: Partial<Pick<Seat, 'owner' | 'tenant' | 'manualRent' | 'prefCount'>>) {
+  async updateSeat(seatId: string, data: Partial<Pick<Seat, 'owner' | 'tenant' | 'manualRent' | 'prefCount' | 'auctionRent'>>) {
     const updates: Record<string, unknown> = { updatedAt: nowISO() };
     for (const [k, v] of Object.entries(data)) updates[`seats.${seatId}.${k}`] = v;
+    // 세입자가 바뀌면 경매로 정한 임대료는 끝납니다.
+    if ('tenant' in data && !('auctionRent' in data)) updates[`seats.${seatId}.auctionRent`] = null;
     await this.repo.store.update(this.mapPath, updates);
   }
 

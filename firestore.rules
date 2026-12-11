@@ -142,6 +142,12 @@ service cloud.firestore {
         allow read: if staff(c) || (isStudent(c) && isMySlotNo(c, resource.data.slotNo));
       }
 
+      // 자리 배치: 학급 기기·담당 학생은 경매 낙찰로 자리 정보(seats)만 바꿀 수 있습니다(배치·가격 설정은 교사만).
+      match /seatMap/{id} {
+        allow update: if isDevice(c) && id == 'main'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seats', 'updatedAt']);
+      }
+
       // 학생 가입 요청: 학생 본인이 만들고 읽으며, 교사가 승인·거절합니다.
       match /joins/{uid} {
         allow create, update: if signedIn() && request.auth.uid == uid && !isMember(c);
@@ -172,7 +178,7 @@ service cloud.firestore {
         allow create, update: if isDevice(c)
           && coll in ['rounds', 'arrears', 'treasury', 'summaries', 'bankAccounts', 'meta',
                       'worklog', 'snackSales', 'snackDays', 'stockHoldings', 'stockTrades',
-                      'insurancePolicies'];
+                      'insurancePolicies', 'auctions'];
       }
     }
   }

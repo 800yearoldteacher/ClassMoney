@@ -442,6 +442,8 @@ export interface Seat {
   tenant: number | null;
   manualRent: number | null;
   prefCount: number;
+  /** 빌리기 경매 낙찰 임대료(가격 방식과 상관없이 이 값). 세입자가 바뀌면 지움 */
+  auctionRent?: number | null;
 }
 
 export type LandmarkType = 'teacherDesk' | 'tv' | 'frontDoor' | 'backDoor' | 'window' | 'aircon' | 'other';
@@ -686,7 +688,7 @@ export interface AuctionDoc {
   price: number | null;
   ledgerId: string | null;
   /** 낙찰 전 자리 상태(낙찰 취소 때 되돌림) */
-  before: { owner: number | null; tenant: number | null; manualRent: number | null } | null;
+  before: { owner: number | null; tenant: number | null; auctionRent: number | null } | null;
   createdBy: Actor;
   createdAt: string;
   closedAt: string | null;
