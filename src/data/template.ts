@@ -19,6 +19,8 @@ export interface ClassTemplate {
   lateFee: InterestPolicy & { name: string };
   jobs: { name: string; icon: string; capacity: number; qualification?: string; duty?: string; salary: number; modules?: ModuleType[] }[];
   modules: { type: ModuleType; label: string; icon: string; placement: Placement }[];
+  /** 실물 화폐(physical) 또는 디지털 통장(digital). 없으면 physical */
+  mode?: 'physical' | 'digital';
 }
 
 export const STARTER_TEMPLATE: ClassTemplate = {

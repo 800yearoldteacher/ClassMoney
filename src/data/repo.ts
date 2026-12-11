@@ -1,4 +1,5 @@
 // 학급 저장소: 화면은 이 함수들만 불러 데이터를 읽고 씁니다.
+import type { UsageLimit } from './usage';
 import { addDays, maxDate, todaySeoul, type ISODate } from '../domain/dates';
 import { depositInterest, savingsInterest } from '../domain/interest';
 import { computeTax } from '../domain/payroll';
@@ -59,6 +60,15 @@ export function makeClassCode(): string {
   return s;
 }
 
+/** 이미 쓰는 학급 코드와 겹치지 않는 코드(여러 학급 배포 대비, 몇 번 다시 뽑음) */
+async function uniqueClassCode(store: DocStore): Promise<string> {
+  for (let i = 0; i < 6; i++) {
+    const code = makeClassCode();
+    if (!(await store.get(`classCodes/${code}`))) return code;
+  }
+  throw new AppError('학급 코드를 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
+}
+
 export type LedgerInput = Omit<LedgerEntry, 'createdAt' | 'treasuryAt' | 'reversalOf' | 'refType' | 'refId' | 'memo' | 'date'> &
   Partial<Pick<LedgerEntry, 'refType' | 'refId' | 'memo' | 'date' | 'reversalOf'>>;
 
@@ -117,9 +127,9 @@ export class ClassRepo {
       denominations: tpl.denominations,
       minUnit: tpl.minUnit,
       rounding: tpl.rounding,
-      mode: 'physical',
+      mode: tpl.mode ?? 'physical',
       ownerUid,
-      classCode: makeClassCode(),
+      classCode: await uniqueClassCode(store),
       studentCount: tpl.studentCount,
       teacherLockHash: await hashLock(classId, lockPin),
       lateFeeScope: 'total',
@@ -259,6 +269,12 @@ export class ClassRepo {
   async saveSchedule(id: string, data: ScheduleDoc, today: ISODate = todaySeoul()) {
     await this.store.set(this.path('schedules', id), data);
     await this.store.update(this.path('meta', 'rounds'), { [`lastGenerated.${id}`]: addDays(today, -1) });
+  }
+
+  /** config/usage: 학급 하루 사용량 알림 기준 */
+  async saveUsageLimit(cfg: UsageLimit) {
+    for (const v of [cfg.reads, cfg.writes]) if (!Number.isInteger(v) || v < 0) throw new AppError('횟수는 0 이상의 정수로 적어 주세요(0은 알림 없음).');
+    await this.store.set(this.path('config', 'usage'), { on: !!cfg.on, reads: cfg.reads, writes: cfg.writes });
   }
 
   async saveUnemployment(cfg: UnemploymentConfig) {

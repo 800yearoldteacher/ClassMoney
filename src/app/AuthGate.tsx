@@ -6,6 +6,7 @@ import { Loading, useAction } from '../ui/components';
 import { CreateClass } from '../pages/teacher/CreateClass';
 import { useSession } from './session';
 import { StudentRepo } from '../data/studentRepo';
+import { UsageKeeper } from './UsageKeeper';
 
 export function AuthGate({ mode, children }: { mode: 'teacher' | 'board'; children: ReactNode }) {
   const { backend, user, account, loading, error } = useSession();
@@ -64,6 +65,7 @@ export function AuthGate({ mode, children }: { mode: 'teacher' | 'board'; childr
   return (
     <>
       <RoundKeeper />
+      <UsageKeeper />
       {children}
     </>
   );

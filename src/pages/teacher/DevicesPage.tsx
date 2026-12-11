@@ -6,13 +6,22 @@ import type { DeviceCredentials } from '../../data/auth';
 import { todaySeoul } from '../../domain/dates';
 import type { AccountIndex, MemberDoc } from '../../data/types';
 import { Modal, useAction, useToast } from '../../ui/components';
+import { useUsageToday } from '../../app/UsageKeeper';
+import { deviceUsage, FREE_DAILY, type UsageLimit } from '../../data/usage';
 
 export function DevicesPage({ data }: { data: ClassData }) {
   const { backend } = useSession();
   return (
     <div>
       <h1>💻 학급 기기·백업</h1>
-      {backend?.store.kind === 'firestore' ? <OnlineDevices /> : <LocalBackup className={data.cls?.name ?? 'class'} />}
+      {backend?.store.kind === 'firestore' ? (
+        <>
+          <OnlineDevices />
+          <UsagePanel />
+        </>
+      ) : (
+        <LocalBackup className={data.cls?.name ?? 'class'} />
+      )}
     </div>
   );
 }
@@ -155,5 +164,86 @@ function LocalBackup({ className }: { className: string }) {
         </div>
       </div>
     </>
+  );
+}
+
+/** 오늘 사용량과 알림 기준(비용 관리) */
+function UsagePanel() {
+  const repo = useRepo();
+  const toast = useToast();
+  const { busy, run } = useAction();
+  const { day, limit } = useUsageToday();
+  const mine = deviceUsage();
+  const [edit, setEdit] = useState<UsageLimit | null>(null);
+  const f = edit ?? limit;
+  const pct = (v: number, max: number) => (max > 0 ? Math.round((v / max) * 100) : 0);
+  return (
+    <div className="panel">
+      <h2>📊 오늘 데이터 사용량</h2>
+      <p className="muted">
+        Firebase 무료 요금제는 <b>프로젝트 전체</b>에서 하루 읽기 {FREE_DAILY.reads.toLocaleString()}회, 쓰기 {FREE_DAILY.writes.toLocaleString()}회까지
+        무료입니다. 넘으면 그날은 무료 요금제에서 기능이 멈추고(돈은 나가지 않음), 다음 날 다시 풀립니다. 아래 숫자는 기기들이 30분마다 보내는 <b>대략값</b>입니다.
+      </p>
+      <table className="grid">
+        <thead>
+          <tr>
+            <th></th>
+            <th>읽기</th>
+            <th>쓰기</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>이 기기(오늘)</td>
+            <td>{mine.reads.toLocaleString()}</td>
+            <td>{mine.writes.toLocaleString()}</td>
+          </tr>
+          <tr>
+            <td>우리 학급 전체(오늘)</td>
+            <td>
+              {(day?.reads ?? 0).toLocaleString()} <span className="muted">(무료 한도의 {pct(day?.reads ?? 0, FREE_DAILY.reads)}%)</span>
+            </td>
+            <td>
+              {(day?.writes ?? 0).toLocaleString()} <span className="muted">(무료 한도의 {pct(day?.writes ?? 0, FREE_DAILY.writes)}%)</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <h3>알림 기준</h3>
+      <p className="muted">학급 하루 사용량이 기준을 넘으면 교사 화면 맨 위에 알림이 뜹니다. 여러 학급이 한 프로젝트를 함께 쓸 때 학급마다 나눠 쓸 몫으로 정해 두면 좋습니다.</p>
+      <div className="row">
+        <label className="row">
+          <input type="checkbox" checked={f.on} onChange={(e) => setEdit({ ...f, on: e.target.checked })} /> 알림 켜기
+        </label>
+        <label className="field">
+          <span>읽기 기준</span>
+          <input className="w-num" type="number" min={0} value={f.reads} onChange={(e) => setEdit({ ...f, reads: Number(e.target.value) })} />
+        </label>
+        <label className="field">
+          <span>쓰기 기준</span>
+          <input className="w-num" type="number" min={0} value={f.writes} onChange={(e) => setEdit({ ...f, writes: Number(e.target.value) })} />
+        </label>
+        <button
+          className="btn primary"
+          disabled={busy || !edit}
+          onClick={() =>
+            void run(async () => {
+              await repo.saveUsageLimit(f);
+              setEdit(null);
+              toast.done('알림 기준을 저장했습니다.');
+            })
+          }
+        >
+          저장
+        </button>
+      </div>
+      <details>
+        <summary>요금 알림(유료 요금제로 바꾼 경우에만)</summary>
+        <p className="muted">
+          무료 요금제(Spark)는 한도를 넘어도 돈이 나가지 않습니다. 사용자가 많아져 종량제(Blaze)로 바꾼 경우에는 Google Cloud 콘솔 → 결제(Billing) → 예산 및 알림에서
+          월 예산(예: 1,000원)을 만들고 50%·90%·100% 알림을 켜 두세요. 예산 알림은 메일만 보내고 서비스를 멈추지는 않습니다.
+        </p>
+      </details>
+    </div>
   );
 }

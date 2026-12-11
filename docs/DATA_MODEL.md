@@ -237,3 +237,39 @@ classes/{classId}/rentP2P/{rentRoundId}_{seatId} // 학생끼리 임대료 보�
 - **자동이체**: `bankAccounts`에 `autopay`, `autopayAmount`. 앱이 열릴 때(교사·학급 기기는 전체, 학생은 자기 계좌) 납입일이 된 회차를 한 번 넣습니다. 잔액이 모자라면 넣지 않고, 다음 회차 날이 지나면 미납이 됩니다.
 - **최근 거래 읽기**: 문서 ID가 시간순(시각 + 같은 기기 안 순번 + 무작위)이므로 `orderBy(documentId) + limitToLast(n)`로 복합 색인 없이 읽습니다.
 - **보안 규칙(3단계)**: 학생은 내 통장·내 계좌·내 번호가 들어간 장부만 읽습니다. 쓰기는 ① 내 통장 줄이기, ② 내 계좌의 `installments`·`autopay`·`autopayAmount`, ③ `from`이 나인 장부·임대료 송금 기록 만들기, ④ 같은 쓰기에서 만든 `rentP2P` 금액만큼 집주인 통장 늘리기만 허용합니다.
+
+## 4단계 추가: 주식·실업급여·보험·자리 경매·신용등급·사용량 (2026-12-11)
+
+```
+classes/{classId}/stockMarket/main        // 종목과 시세(교사만 씀)
+  stocks{stockId: {name, icon, price, active, order, history[{d, price}](최근 40개)}}, feePercent, open, news[{d, text}](최근 10개), updatedAt
+classes/{classId}/stockHoldings/{slotNo}   // 학생별 보유 주식(교사·학급 기기·담당 학생·본인만 읽기)
+  positions{stockId: {qty, cost}}, updatedAt
+classes/{classId}/stockTrades/{id}         // 매매 기록(본인·담당만 읽기)
+  slotNo, stockId, stockName, side(buy|sell), qty, price, gross, fee, total, costRemoved, ledgerIds, entries, by, at, cancelledAt
+summaries/stock                            // 주식 시장 현금(cash: 학생이 산 돈 − 판 돈), 수수료 합계(fees)
+config/unemployment                        // on, amount, maxCount(0은 제한 없음)
+summaries/unemployment                     // counts{slotNo: 받은 횟수}
+insuranceProducts/{id}                     // 보험 상품(교사만 씀): name, icon, premium, payout, termWeeks, maxClaims, covers, active, order
+insurancePolicies/{id}                     // 가입(본인·담당만 읽기): slotNo, productId, product(가입 때 조건 복사), startDate, endDate,
+                                           //   premiumLedgerId, status(active|cancelled), claims[{id, reason, status(pending|approved|rejected), amount, ledgerId}], hasPending
+summaries/insurance                        // 받은 보험료 합계(premiums), 준 보험금 합계(payouts)
+auctions/{id}                              // 자리 경매: seatId, seatNo, kind(buy|lease), startPrice, step, bids[{slotNo, amount, at}],
+                                           //   status(open|closed|cancelled), winner, price, ledgerId, before{owner, tenant, auctionRent}
+config/credit                              // windowDays, base, taxPaid, taxLate, rentPaid, rentLate, insPaid(적금 넣음), insMissed, grades[{label, min}], adjust{slotNo: 점수}
+summaries/credit                           // computedAt, from, to, scores{slotNo: {score, grade, counts}}
+config/usage                               // 사용량 알림 기준: on, reads, writes
+usage/{YYYY-MM-DD}                         // 학급 하루 사용량(대략값): reads, writes, date, updatedAt
+```
+
+- **장부 유형 추가**: `stock_buy`, `stock_sell`, `stock_fee`, `unemployment`, `insurance_premium`, `insurance_payout`, `auction`. 장부 구분(bucket)에 `stock`, `insurance`.
+- **자리**: `Seat.auctionRent`가 있으면 가격 방식과 관계없이 그 금액이 임대료입니다. 세입자가 바뀌면 지웁니다.
+- **실업급여**: 월급 회차 항목 `kind: 'unemployment'`. 처리 기록 `payout.unemp{paid[], reset{slotNo: 이전 횟수}}`로 월급 취소 때 횟수를 되돌립니다.
+- **신용 점수**: `src/domain/credit.ts`의 순수 함수(0~1000으로 자름). 기간 안의 회차(`rounds`, dueDate 기준)와 적금 계좌를 읽어 계산하고 요약 문서 하나에 씁니다.
+- **사용량 세기**: Firestore 어댑터가 서버에서 읽은 문서 수와 쓰기 수를 셉니다(캐시 제외, 빈 목록 읽기는 1회). 기기 안(`localStorage`)에 모았다가 30분마다·화면을 닫을 때 `increment`로 더합니다.
+- **학급 코드**: 만들 때 `classCodes/{코드}`가 이미 있으면 다시 뽑습니다(최대 6번).
+- **보안 규칙(4단계)**:
+  - `stockHoldings`·`stockTrades`·`insurancePolicies`: 교사·학급 기기·담당 학생, 그리고 본인만 읽습니다. 쓰기는 학급 기기·담당 학생과 교사만 합니다.
+  - `stockMarket`·`insuranceProducts`·`config`: 교사만 씁니다.
+  - `auctions`: 학급 기기·담당 학생이 만들고 고칩니다. `seatMap`은 학급 기기가 `seats`·`updatedAt`만 바꿉니다(배치·가격 설정은 교사만).
+  - `usage`: 학급 구성원 누구나 `reads`·`writes`·`date`·`updatedAt`만, 그리고 늘리기만 할 수 있습니다.

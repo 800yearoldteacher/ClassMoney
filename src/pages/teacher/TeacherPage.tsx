@@ -6,6 +6,7 @@ import { BankTeacher } from '../../modules/bank/BankTeacher';
 import { PayrollPage } from '../../modules/payroll/PayrollPage';
 import { PrintsPage } from './PrintsPage';
 import { StudentSync } from './StudentAccounts';
+import { UsageNotice } from '../../app/UsageKeeper';
 import { WalletsPage } from './WalletsPage';
 import { TaxSettings } from '../../modules/tax/TaxSettings';
 import { TreasuryTeacher } from '../../modules/treasury/TreasuryTeacher';
@@ -83,6 +84,7 @@ function TeacherShell() {
         <SignOutButton />
       </header>
       <StudentSync data={data} />
+      <UsageNotice />
       <div className="teacher-layout">
         <nav className="side-nav" aria-label="교사 메뉴">
           {NAV.filter((n) => !n.digitalOnly || data.cls!.mode === 'digital').map((n) => {

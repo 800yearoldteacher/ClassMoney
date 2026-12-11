@@ -172,6 +172,17 @@ service cloud.firestore {
         allow create: if isDevice(c) && request.resource.data.status == 'requested';
       }
 
+      // 하루 사용량(대략값): 학급 구성원 누구나 자기 기기가 센 횟수를 더하기만 합니다(줄이기 불가).
+      match /usage/{date} {
+        allow create: if isMember(c)
+          && request.resource.data.keys().hasOnly(['reads', 'writes', 'date', 'updatedAt'])
+          && request.resource.data.reads is int && request.resource.data.writes is int;
+        allow update: if isMember(c)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reads', 'writes', 'date', 'updatedAt'])
+          && request.resource.data.reads >= resource.data.get('reads', 0)
+          && request.resource.data.writes >= resource.data.get('writes', 0);
+      }
+
       match /{coll}/{id} {
         allow read: if isMember(c) && !(coll in ['ledger', 'wallets', 'bankAccounts', 'joins', 'stockHoldings', 'stockTrades', 'insurancePolicies']);
         allow write: if !(coll in ['ledger', 'joins']) && isOwner(c);

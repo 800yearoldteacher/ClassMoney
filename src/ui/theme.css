@@ -986,3 +986,14 @@ table.grid tfoot td {
 .stock-grid .stock-card {
   margin: 0;
 }
+
+/* 고르기 카드(새 학급 만들기 등) */
+.choice-card {
+  flex: 1 1 220px; min-height: var(--tap); text-align: left; padding: 12px 14px; cursor: pointer;
+  display: flex; flex-direction: column; gap: 4px; font: inherit; color: var(--ink);
+  background: var(--card); border: 2px solid var(--line); border-radius: var(--radius);
+}
+.choice-card span { font-size: 0.85em; color: var(--ink-soft); }
+.choice-card:hover { border-color: var(--acorn); }
+.choice-card.on { border-color: var(--acorn); background: var(--acorn-soft); }
+.choice-card.on b { color: var(--acorn-dark); }
