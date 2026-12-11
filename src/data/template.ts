@@ -55,11 +55,18 @@ export const STARTER_TEMPLATE: ClassTemplate = {
     { type: 'rent', label: '임대료', icon: '🏠', placement: 'off' },
     { type: 'worklog', label: '업무 체크', icon: '✅', placement: 'off' },
     { type: 'seats', label: '자리', icon: '🪑', placement: 'off' },
+    { type: 'stock', label: '주식 시장', icon: '📈', placement: 'off' },
+    { type: 'insurance', label: '보험', icon: '🛡️', placement: 'off' },
+    { type: 'auction', label: '자리 경매', icon: '🔨', placement: 'off' },
+    { type: 'credit', label: '신용등급', icon: '⭐', placement: 'off' },
   ],
 };
 
-/** 아직 만들지 않은 모듈(4단계) */
-export const MODULES_NOT_READY: ModuleType[] = ['stock'];
+/** 아직 만들지 않은 모듈 */
+export const MODULES_NOT_READY: ModuleType[] = [];
+
+/** 학급용 판이 보기 전용이라 담당 학생을 고르지 않는 모듈 */
+export const VIEW_ONLY_MODULES: ModuleType[] = ['treasury', 'seats', 'credit'];
 
 export const MODULE_TYPE_LABELS: Record<ModuleType, string> = {
   tax: '세금(국세청)',
@@ -71,4 +78,7 @@ export const MODULE_TYPE_LABELS: Record<ModuleType, string> = {
   worklog: '업무 체크',
   seats: '자리 부동산',
   stock: '주식',
+  insurance: '보험',
+  auction: '자리 경매',
+  credit: '신용등급',
 };

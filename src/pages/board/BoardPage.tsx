@@ -5,7 +5,7 @@ import { AuthGate, SignOutButton } from '../../app/AuthGate';
 import { useClassData, type ClassData } from '../../app/classData';
 import { useRepo, useSession } from '../../app/session';
 import { formatKoreanDate, todaySeoul } from '../../domain/dates';
-import { MODULES_NOT_READY } from '../../data/template';
+import { MODULES_NOT_READY, VIEW_ONLY_MODULES } from '../../data/template';
 import type { Actor, ModuleDoc } from '../../data/types';
 import type { WithId } from '../../data/store';
 import { BankBoard } from '../../modules/bank/BankBoard';
@@ -15,6 +15,7 @@ import { SnackBoard } from '../../modules/snack/SnackBoard';
 import { WorklogBoard } from '../../modules/worklog/WorklogBoard';
 import { TaxBoard } from '../../modules/tax/TaxBoard';
 import { TreasuryBoard } from '../../modules/treasury/TreasuryBoard';
+import { StockBoard } from '../../modules/stock/StockBoard';
 import { Loading, LockPad, Modal } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
 import { Icon, UiIcon } from '../../ui/icons';
@@ -185,8 +186,8 @@ function ModuleScreen({ data }: { data: ClassData }) {
       </div>
     );
   }
-  // 나라 금고·자리 판은 보기 전용이라 담당 학생을 고르지 않습니다.
-  const needsOperator = mod.type !== 'treasury' && mod.type !== 'seats';
+  // 나라 금고·자리·신용등급 판은 보기 전용이라 담당 학생을 고르지 않습니다.
+  const needsOperator = !VIEW_ONLY_MODULES.includes(mod.type);
   const operatorName =
     actor === 'teacher' ? '선생님' : actor?.startsWith('slot:') ? `${actor.slice(5)}번 ${data.slotMap.get(Number(actor.slice(5)))?.nickname ?? ''}` : '';
   return (
@@ -234,6 +235,8 @@ export function ModuleBody({ mod, data, actor }: { mod: WithId<ModuleDoc>; data:
       return <RentBoard data={data} actor={actor} />;
     case 'seats':
       return <SeatsBoard data={data} />;
+    case 'stock':
+      return <StockBoard data={data} actor={actor} />;
     default:
       return null;
   }

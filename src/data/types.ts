@@ -49,7 +49,7 @@ export interface Job {
   order: number;
 }
 
-export type ModuleType = 'tax' | 'bank' | 'treasury' | 'payroll' | 'snack' | 'rent' | 'worklog' | 'seats' | 'stock';
+export type ModuleType = 'tax' | 'bank' | 'treasury' | 'payroll' | 'snack' | 'rent' | 'worklog' | 'seats' | 'stock' | 'insurance' | 'auction' | 'credit';
 export type Placement = 'board' | 'student' | 'both' | 'off';
 
 export interface ModuleDoc {
@@ -86,6 +86,8 @@ export type RoundItemStatus = 'due' | 'paid' | 'arrears';
 
 export interface RoundItem {
   amount: number;
+  /** 월급 회차: 직업이 없어 실업급여로 받는 항목 */
+  kind?: 'unemployment';
   status: RoundItemStatus;
   at: string | null;
   by: Actor | null;
@@ -174,9 +176,20 @@ export type LedgerType =
   | 'rent_p2p'
   /** 교사가 통장에 넣거나 뺌(시작 자금, 상·벌 등) */
   | 'adjust'
+  /** 주식 사기·팔기·수수료 */
+  | 'stock_buy'
+  | 'stock_sell'
+  | 'stock_fee'
+  /** 실업급여(새로 생기는 돈) */
+  | 'unemployment'
+  /** 보험료·보험금 */
+  | 'insurance_premium'
+  | 'insurance_payout'
+  /** 자리 경매 낙찰(빌리기 경매는 임대료로 기록) */
+  | 'auction'
   | 'reversal';
 
-export type LedgerBucket = 'treasury' | 'bank' | 'payroll' | 'rent';
+export type LedgerBucket = 'treasury' | 'bank' | 'payroll' | 'rent' | 'stock' | 'insurance';
 
 export interface LedgerEntry {
   type: LedgerType;
@@ -487,4 +500,192 @@ export interface RentSummary {
   /** 나라 금고에 넣지 않을 때 따로 모은 임대료 합계 */
   collected: number;
   updatedAt: string;
+}
+
+// ── 4단계: 학급 주식 ────────────────────────────────────
+
+export interface StockPricePoint {
+  d: ISODate;
+  p: number;
+  memo?: string;
+}
+
+export interface StockItem {
+  name: string;
+  icon: string;
+  price: number;
+  active: boolean;
+  order: number;
+  /** 최근 시세(오래된 것부터, 최대 40개) */
+  history: StockPricePoint[];
+}
+
+/** stockMarket/main: 종목·시세·뉴스를 한 문서에(시세판 구독 1개) */
+export interface StockMarketDoc {
+  stocks: Record<string, StockItem>;
+  /** 매매 수수료(%). 0이면 없음. 수수료는 나라 금고 수입 */
+  feePercent: number;
+  /** 거래 열림(닫혀 있으면 선생님만 기록) */
+  open: boolean;
+  /** 최근 소식(시세가 바뀐 까닭), 최신 것부터 최대 10개 */
+  news: { d: ISODate; text: string }[];
+  updatedAt: string;
+}
+
+/** stockHoldings/{번호}: 학생 한 명의 보유 주식 */
+export interface StockHolding {
+  positions: Record<string, { qty: number; cost: number }>;
+  updatedAt: string;
+}
+
+/** stockTrades/{id}: 매매 기록(취소는 cancelledAt 표시 + 장부 취소 기록) */
+export interface StockTrade {
+  slotNo: number;
+  stockId: string;
+  stockName: string;
+  side: 'buy' | 'sell';
+  qty: number;
+  price: number;
+  gross: number;
+  fee: number;
+  total: number;
+  /** 팔 때 줄어든 매입 금액(취소 때 되돌림) */
+  costRemoved: number;
+  ledgerIds: string[];
+  entries: LedgerRef[];
+  by: Actor;
+  at: string;
+  cancelledAt: string | null;
+}
+
+/** summaries/stock: 증권사가 가진 돈(산 돈 − 판 돈)과 수수료 합계 */
+export interface StockSummary {
+  cash: number;
+  fees: number;
+  updatedAt: string;
+}
+
+// ── 4단계: 실업급여 ──────────────────────────────────────
+
+/** config/unemployment */
+export interface UnemploymentConfig {
+  on: boolean;
+  /** 월급날 한 번에 받는 금액 */
+  amount: number;
+  /** 직업 없이 받을 수 있는 최대 횟수(0이면 제한 없음). 직업을 얻으면 다시 0부터 */
+  maxCount: number;
+}
+
+/** summaries/unemployment: 번호별 받은 횟수 */
+export interface UnemploymentSummary {
+  counts: Record<string, number>;
+  updatedAt: string;
+}
+
+// ── 4단계: 신용등급 ──────────────────────────────────────
+
+/** config/credit */
+export interface CreditConfig {
+  /** 최근 며칠 동안의 기록으로 계산 */
+  windowDays: number;
+  base: number;
+  taxPaid: number;
+  taxLate: number;
+  rentPaid: number;
+  rentLate: number;
+  insPaid: number;
+  insMissed: number;
+  /** 등급 이름(높은 등급부터)과 그 등급의 최소 점수 */
+  grades: { label: string; min: number }[];
+  /** 선생님 가감점(번호 → 점수) */
+  adjust: Record<string, number>;
+}
+
+/** summaries/credit: 계산 결과(학급·학생 화면은 이 문서 하나만 읽음) */
+export interface CreditSummary {
+  computedAt: string;
+  from: ISODate;
+  to: ISODate;
+  scores: Record<string, { score: number; grade: string; counts: Record<string, number> }>;
+}
+
+// ── 4단계: 보험 ──────────────────────────────────────────
+
+export interface InsuranceProduct {
+  name: string;
+  icon: string;
+  /** 가입할 때 한 번 내는 보험료 */
+  premium: number;
+  /** 한 번 청구할 때 받는 보험금 */
+  payout: number;
+  /** 보장 기간(주) */
+  termWeeks: number;
+  /** 기간 안에 청구할 수 있는 횟수 */
+  maxClaims: number;
+  /** 어떤 일이 생기면 받는지(학생에게 보여 줄 설명) */
+  covers: string;
+  active: boolean;
+  order: number;
+}
+
+export interface InsuranceClaim {
+  id: string;
+  reason: string;
+  by: Actor;
+  at: string;
+  status: 'pending' | 'approved' | 'rejected';
+  amount: number;
+  decidedAt: string | null;
+  ledgerId: string | null;
+}
+
+/** insurancePolicies/{id}: 학생의 보험 가입 */
+export interface InsurancePolicy {
+  slotNo: number;
+  productId: string;
+  product: Pick<InsuranceProduct, 'name' | 'icon' | 'premium' | 'payout' | 'termWeeks' | 'maxClaims' | 'covers'>;
+  startDate: ISODate;
+  endDate: ISODate;
+  premiumLedgerId: string;
+  openedBy: Actor;
+  openedAt: string;
+  status: 'active' | 'cancelled';
+  claims: InsuranceClaim[];
+  /** 승인 대기 청구가 있으면 true(대기함 조회용) */
+  hasPending: boolean;
+}
+
+/** summaries/insurance: 보험사가 가진 돈(받은 보험료 − 내준 보험금) */
+export interface InsuranceSummary {
+  premiums: number;
+  payouts: number;
+  updatedAt: string;
+}
+
+// ── 4단계: 자리 경매 ────────────────────────────────────
+
+export interface AuctionBid {
+  slotNo: number;
+  amount: number;
+  by: Actor;
+  at: string;
+}
+
+/** auctions/{id}: 자리 하나의 경매. 사기(주인) 또는 빌리기(다음 계약 세입자·임대료) */
+export interface AuctionDoc {
+  seatId: string;
+  seatNo: number;
+  kind: 'buy' | 'lease';
+  startPrice: number;
+  step: number;
+  bids: AuctionBid[];
+  status: 'open' | 'closed' | 'cancelled';
+  winner: number | null;
+  price: number | null;
+  ledgerId: string | null;
+  /** 낙찰 전 자리 상태(낙찰 취소 때 되돌림) */
+  before: { owner: number | null; tenant: number | null; manualRent: number | null } | null;
+  createdBy: Actor;
+  createdAt: string;
+  closedAt: string | null;
 }

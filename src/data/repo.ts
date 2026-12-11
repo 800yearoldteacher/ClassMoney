@@ -8,6 +8,7 @@ import { occurrences, roundId as makeRoundId } from '../domain/schedule';
 import type { DocStore, Tx, WithId } from './store';
 import type { ClassTemplate } from './template';
 import type {
+  ModuleType,
   AccountIndex,
   Actor,
   ArrearsDoc,
@@ -234,6 +235,18 @@ export class ClassRepo {
         .map((m) => this.store.update(this.path('modules', m.id), { jobIds: m.jobIds.filter((j) => j !== id) })),
     );
     await this.store.remove(this.path('jobs', id));
+  }
+
+  /**
+   * 새 버전에서 생긴 모듈 종류가 학급에 없으면 시작 설정(꺼짐)으로 만들어 둡니다.
+   * 교사 화면이 열릴 때 부르며, 이미 있으면 아무것도 쓰지 않습니다.
+   */
+  async ensureModules(existing: { id: string; type: ModuleType }[], template: ClassTemplate['modules']): Promise<number> {
+    const have = new Set(existing.map((m) => m.type));
+    const missing = template.filter((m) => !have.has(m.type));
+    const start = existing.length;
+    await Promise.all(missing.map((m, i) => this.store.set(this.path('modules', m.type), { ...m, placement: 'off', jobIds: [], order: start + i } as ModuleDoc)));
+    return missing.length;
   }
 
   saveModule(id: string, data: Partial<ModuleDoc>) {

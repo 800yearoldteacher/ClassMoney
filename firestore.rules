@@ -129,6 +129,14 @@ service cloud.firestore {
         allow delete: if isOwner(c);
       }
 
+      // 주식: 보유 주식과 매매 기록은 교사·학급 기기·담당 학생, 그리고 본인만 읽습니다. 시세(stockMarket)는 교사만 씁니다.
+      match /stockHoldings/{no} {
+        allow read: if staff(c) || isMySlotNo(c, no);
+      }
+      match /stockTrades/{id} {
+        allow read: if staff(c) || (isStudent(c) && isMySlotNo(c, resource.data.slotNo));
+      }
+
       // 학생 가입 요청: 학생 본인이 만들고 읽으며, 교사가 승인·거절합니다.
       match /joins/{uid} {
         allow create, update: if signedIn() && request.auth.uid == uid && !isMember(c);
@@ -154,11 +162,11 @@ service cloud.firestore {
       }
 
       match /{coll}/{id} {
-        allow read: if isMember(c) && !(coll in ['ledger', 'wallets', 'bankAccounts', 'joins']);
+        allow read: if isMember(c) && !(coll in ['ledger', 'wallets', 'bankAccounts', 'joins', 'stockHoldings', 'stockTrades']);
         allow write: if !(coll in ['ledger', 'joins']) && isOwner(c);
         allow create, update: if isDevice(c)
           && coll in ['rounds', 'arrears', 'treasury', 'summaries', 'bankAccounts', 'meta',
-                      'worklog', 'snackSales', 'snackDays'];
+                      'worklog', 'snackSales', 'snackDays', 'stockHoldings', 'stockTrades'];
       }
     }
   }

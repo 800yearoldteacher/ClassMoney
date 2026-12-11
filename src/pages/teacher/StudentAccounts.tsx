@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { slotLabel, type ClassData } from '../../app/classData';
 import { useList, useRepo } from '../../app/session';
 import { StudentRepo } from '../../data/studentRepo';
+import { STARTER_TEMPLATE } from '../../data/template';
 import type { JoinRequest, MemberDoc } from '../../data/types';
 import { useAction, useToast } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
@@ -23,6 +24,13 @@ export function StudentSync({ data }: { data: ClassData }) {
     sr.syncClassCode(cls, data.slots).catch((e) => console.error('학급 코드 맞추기 실패', e));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sr, cls?.classCode, cls?.name, cls?.studentCount, slotKey]);
+  // 새 버전에서 생긴 모듈(주식·보험·경매·신용등급 등)이 학급에 없으면 꺼진 상태로 만들어 둡니다.
+  const modTypes = data.modules.map((m) => m.type).join(',');
+  useEffect(() => {
+    if (!cls || data.loading) return;
+    repo.ensureModules(data.modules, STARTER_TEMPLATE.modules).catch((e) => console.error('모듈 추가 실패', e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repo, !!cls, data.loading, modTypes]);
   useEffect(() => {
     if (members.loading) return;
     sr.syncModuleRoles(members.data, data.slots, data.modules).catch((e) => console.error('모듈 권한 맞추기 실패', e));

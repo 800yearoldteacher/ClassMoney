@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { ClassData } from '../../app/classData';
 import { useRepo } from '../../app/session';
 import type { WithId } from '../../data/store';
-import { MODULE_TYPE_LABELS, MODULES_NOT_READY } from '../../data/template';
+import { MODULE_TYPE_LABELS, MODULES_NOT_READY, VIEW_ONLY_MODULES } from '../../data/template';
 import type { Job, ModuleDoc, Placement } from '../../data/types';
 import { useAction } from '../../ui/components';
 
@@ -69,7 +69,7 @@ function ModuleRow({ mod, jobs }: { mod: WithId<ModuleDoc>; jobs: WithId<Job>[] 
           </label>
         )}
       </div>
-      {!teacherOnly && mod.type !== 'treasury' && mod.type !== 'seats' && (
+      {!teacherOnly && !VIEW_ONLY_MODULES.includes(mod.type) && (
         <div style={{ marginTop: '0.8em' }}>
           <div className="small" style={{ fontWeight: 700, marginBottom: '0.3em' }}>
             담당 직업
@@ -95,6 +95,7 @@ function ModuleRow({ mod, jobs }: { mod: WithId<ModuleDoc>; jobs: WithId<Job>[] 
         </div>
       )}
       {mod.type === 'treasury' && <p className="muted small" style={{ marginBottom: 0 }}>나라 금고 판은 보기 전용입니다. 지출은 교사용 화면에서 입력합니다.</p>}
+      {mod.type === 'credit' && <p className="muted small" style={{ marginBottom: 0 }}>신용등급 판은 보기 전용입니다. 계산 기준과 가감점은 교사용 → 신용등급에서 정합니다.</p>}
       {mod.type === 'seats' && <p className="muted small" style={{ marginBottom: 0 }}>자리 판은 보기 전용입니다. 배치·주인·세입자는 교사용 → 자리에서 정합니다.</p>}
     </div>
   );

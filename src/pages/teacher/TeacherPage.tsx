@@ -15,6 +15,7 @@ import { RentTeacher } from '../../modules/rent/RentTeacher';
 import { SeatsTeacher } from '../../modules/seats/SeatsTeacher';
 import { SnackTeacher } from '../../modules/snack/SnackTeacher';
 import { WorklogTeacher } from '../../modules/worklog/WorklogTeacher';
+import { StockTeacher } from '../../modules/stock/StockTeacher';
 import type { ModuleType } from '../../data/types';
 import { ClassSettings } from './ClassSettings';
 import { DevicesPage } from './DevicesPage';
@@ -39,6 +40,7 @@ const NAV: NavItem[] = [
   { to: 'seats', icon: 'navSeats', label: '자리', module: 'seats' },
   { to: 'rent', icon: 'navRent', label: '임대료', module: 'rent' },
   { to: 'worklog', icon: 'navWorklog', label: '업무 체크', module: 'worklog' },
+  { to: 'stock', icon: 'navStock', label: '주식', module: 'stock' },
   { to: 'wallets', icon: 'navWallets' as UiIconName, label: '학생 통장', digitalOnly: true },
   { to: 'prints', icon: 'navPrints' as UiIconName, label: '인쇄물' },
   { to: 'students', icon: 'navStudents' as UiIconName, label: '학생·직업' },
@@ -97,6 +99,7 @@ function TeacherShell() {
             <Route path="seats" element={<SeatsTeacher data={data} />} />
             <Route path="rent" element={<RentTeacher data={data} />} />
             <Route path="worklog" element={<WorklogTeacher data={data} />} />
+            <Route path="stock" element={<StockTeacher data={data} />} />
             <Route path="wallets" element={<WalletsPage data={data} />} />
             <Route path="prints" element={<PrintsPage data={data} />} />
             <Route path="students" element={<StudentsJobs data={data} />} />

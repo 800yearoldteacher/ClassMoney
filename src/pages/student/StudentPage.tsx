@@ -11,6 +11,7 @@ import { installmentState } from '../../domain/savings';
 import { seatRent } from '../../domain/seats';
 import { DEFAULT_SEAT_MAP } from '../../data/moduleRepos';
 import { ModuleBody } from '../board/BoardPage';
+import { StudentExtras } from './StudentExtras';
 import { Loading, LockPad, Modal, useAction, useToast } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
 import { Icon } from '../../ui/icons';
@@ -433,7 +434,7 @@ function StudentShell({ slotNo, preview }: { slotNo: number; preview: boolean })
 function myModules(data: ClassData, slotNo: number) {
   const jobId = data.slotMap.get(slotNo)?.jobId;
   if (!jobId) return [];
-  return data.modules.filter((m) => (m.placement === 'student' || m.placement === 'both') && m.jobIds.includes(jobId) && m.type !== 'payroll' && m.type !== 'stock');
+  return data.modules.filter((m) => (m.placement === 'student' || m.placement === 'both') && m.jobIds.includes(jobId) && m.type !== 'payroll' && m.type !== 'credit');
 }
 
 function StudentHome({ data, slotNo, preview }: { data: ClassData; slotNo: number; preview: boolean }) {
@@ -519,6 +520,7 @@ function StudentHome({ data, slotNo, preview }: { data: ClassData; slotNo: numbe
             </p>
           </div>
         )}
+        <StudentExtras data={data} slotNo={slotNo} />
       </div>
     </>
   );
