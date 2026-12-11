@@ -21,12 +21,12 @@ export function Payslips({ cls, dueDate, rows }: { cls: ClassDoc; dueDate: ISODa
                 </div>
                 <div className="slip-who">
                   <b>{r.slot.no}번</b> {r.slot.nickname}
-                  <span className="slip-job">{r.job ? `${r.job.icon} ${r.job.name}` : '직업 없음'}</span>
+                  <span className="slip-job">{r.job ? `${r.job.icon} ${r.job.name}` : r.unemployment ? '직업 없음 · 실업급여' : '직업 없음'}</span>
                 </div>
                 <table>
                   <tbody>
                     <tr>
-                      <th>월급</th>
+                      <th>{r.unemployment ? '실업급여' : '월급'}</th>
                       <td>
                         {r.line.gross} {unit}
                       </td>

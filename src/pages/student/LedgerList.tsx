@@ -21,6 +21,13 @@ const TYPE_LABEL: Partial<Record<LedgerType, string>> = {
   rent_late_fee: '임대료 연체료',
   rent_p2p: '임대료',
   adjust: '선생님',
+  stock_buy: '주식 삼',
+  stock_sell: '주식 팖',
+  stock_fee: '주식 수수료',
+  unemployment: '실업급여',
+  insurance_premium: '보험료',
+  insurance_payout: '보험금',
+  auction: '자리 경매',
   reversal: '취소',
 };
 

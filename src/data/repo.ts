@@ -33,6 +33,8 @@ import type {
   Slot,
   TaxDoc,
   TreasurySummary,
+  UnemploymentConfig,
+  UnemploymentSummary,
   Wallet,
 } from './types';
 
@@ -259,6 +261,20 @@ export class ClassRepo {
     await this.store.update(this.path('meta', 'rounds'), { [`lastGenerated.${id}`]: addDays(today, -1) });
   }
 
+  async saveUnemployment(cfg: UnemploymentConfig) {
+    const cls = await this.getClass();
+    if (!cls) throw new AppError('학급 정보가 없습니다.');
+    if (!Number.isInteger(cfg.amount) || cfg.amount < 0 || cfg.amount % cls.minUnit !== 0) throw new AppError(`금액은 ${cls.minUnit}${cls.currency} 단위로 적어 주세요.`);
+    if (!Number.isInteger(cfg.maxCount) || cfg.maxCount < 0) throw new AppError('최대 횟수는 0 이상의 정수로 적어 주세요(0은 제한 없음).');
+    await this.store.set(this.path('config', 'unemployment'), cfg);
+  }
+
+  /** 실업급여 받은 횟수를 0으로(선생님이 다시 받을 수 있게 할 때) */
+  async resetUnemploymentCount(slotNo: number) {
+    const cur = await this.store.get<UnemploymentSummary>(this.path('summaries', 'unemployment'));
+    await this.store.set(this.path('summaries', 'unemployment'), { counts: { ...(cur?.counts ?? {}), [String(slotNo)]: 0 }, updatedAt: nowISO() });
+  }
+
   saveTax(id: string, data: Partial<TaxDoc>) {
     return this.store.update(this.path('taxes', id), data as Record<string, unknown>);
   }
@@ -371,11 +387,13 @@ export class ClassRepo {
 
   private async buildItems(purpose: 'salary' | 'tax' | 'rent', taxId: string | null): Promise<Record<string, RoundItem>> {
     if (purpose === 'rent') return this.buildRentItems();
-    const [cls, slots, jobs, tax] = await Promise.all([
+    const [cls, slots, jobs, tax, unemp, unempSum] = await Promise.all([
       this.getClass(),
       this.store.list<Slot>(this.path('slots')),
       this.store.list<Job>(this.path('jobs')),
       taxId ? this.store.get<TaxDoc>(this.path('taxes', taxId)) : Promise.resolve(null),
+      purpose === 'salary' ? this.store.get<UnemploymentConfig>(this.path('config', 'unemployment')) : Promise.resolve(null),
+      purpose === 'salary' ? this.store.get<UnemploymentSummary>(this.path('summaries', 'unemployment')) : Promise.resolve(null),
     ]);
     if (!cls) throw new AppError('학급 정보가 없습니다.');
     const jobMap = new Map(jobs.map((j) => [j.id, j]));
@@ -384,6 +402,14 @@ export class ClassRepo {
       const salary = s.jobId ? (jobMap.get(s.jobId)?.salary ?? 0) : 0;
       let amount = 0;
       if (purpose === 'salary') amount = salary;
+      // 실업급여: 직업이 없는(별명이 있는) 학생, 최대 횟수 안에서
+      if (purpose === 'salary' && !s.jobId && s.nickname && unemp?.on && unemp.amount > 0) {
+        const used = unempSum?.counts?.[String(s.no)] ?? 0;
+        if (!unemp.maxCount || used < unemp.maxCount) {
+          items[String(s.no)] = { amount: unemp.amount, kind: 'unemployment', status: 'due', at: null, by: null, ledgerId: null };
+          continue;
+        }
+      }
       else if (tax) {
         if (tax.base === 'salary') amount = computeTax(salary, tax.method, tax.value, cls.minUnit, cls.rounding);
         else if (tax.base === 'flat') amount = s.nickname ? Math.max(0, tax.value) : 0;
@@ -585,6 +611,9 @@ export class ClassRepo {
           if (tr && !tr.closedAt) taxRounds.push({ rid: trid, round: tr, name: tax?.name ?? '세금' });
         }
       }
+      const unempSum = await tx.get<UnemploymentSummary>(this.path('summaries', 'unemployment'));
+      const counts: Record<string, number> = { ...(unempSum?.counts ?? {}) };
+      const unemp = { paid: [] as string[], reset: {} as Record<string, number> };
       const entries: LedgerRef[] = [];
       const withheld: { rid: string; key: string; amount: number }[] = [];
       let income = 0;
@@ -595,7 +624,28 @@ export class ClassRepo {
       };
       for (const [slotKey, line] of Object.entries(lines)) {
         const who = `slot:${slotKey}`;
-        if (line.gross > 0) add({ type: 'salary', amount: line.gross, from: 'issue', to: who, bucket: 'payroll', refType: 'round', refId: rid, memo: `월급 ${round.dueDate}`, createdBy: by });
+        const isUnemp = round.items[slotKey]?.kind === 'unemployment';
+        if (line.gross > 0) {
+          add({
+            type: isUnemp ? 'unemployment' : 'salary',
+            amount: line.gross,
+            from: 'issue',
+            to: who,
+            bucket: 'payroll',
+            refType: 'round',
+            refId: rid,
+            memo: `${isUnemp ? '실업급여' : '월급'} ${round.dueDate}`,
+            createdBy: by,
+          });
+          // 실업급여 받은 횟수: 받으면 +1, 직업으로 월급을 받으면 0부터 다시
+          if (isUnemp) {
+            counts[slotKey] = (counts[slotKey] ?? 0) + 1;
+            unemp.paid.push(slotKey);
+          } else if (counts[slotKey]) {
+            unemp.reset[slotKey] = counts[slotKey];
+            counts[slotKey] = 0;
+          }
+        }
         if (line.principal > 0) add({ type: 'tax_arrears', amount: line.principal, from: who, to: 'treasury', bucket: 'treasury', refType: 'round', refId: rid, memo: '밀린 세금(월급에서 뗌)', createdBy: by });
         if (line.lateFee > 0) add({ type: 'late_fee', amount: line.lateFee, from: who, to: 'treasury', bucket: 'treasury', refType: 'round', refId: rid, memo: '연체료(월급에서 뗌)', createdBy: by });
         income += line.principal + line.lateFee;
@@ -610,9 +660,20 @@ export class ClassRepo {
       }
       for (const id of arrearsIds) tx.update(this.path('arrears', id), { settledAt: nowISO(), settledRoundId: rid });
       if (income) this.writeTreasury(tx, treasury, income, 0);
+      const unempChanged = unemp.paid.length > 0 || Object.keys(unemp.reset).length > 0;
+      if (unempChanged) tx.set(this.path('summaries', 'unemployment'), { counts, updatedAt: nowISO() } as UnemploymentSummary);
       tx.update(this.path('rounds', rid), {
         closedAt: nowISO(),
-        payout: { processedAt: nowISO(), processedBy: by, asOf, lines, ledgerIds: entries.map((e) => e.id), entries, ...(withheld.length ? { withheld } : {}) },
+        payout: {
+          processedAt: nowISO(),
+          processedBy: by,
+          asOf,
+          lines,
+          ledgerIds: entries.map((e) => e.id),
+          entries,
+          ...(withheld.length ? { withheld } : {}),
+          ...(unempChanged ? { unemp } : {}),
+        },
       });
     });
   }
@@ -623,6 +684,14 @@ export class ClassRepo {
       const round = await tx.get<RoundDoc>(this.path('rounds', rid));
       if (!round?.payout) throw new AppError('지급 완료 처리한 회차가 아닙니다.');
       const treasury = await this.readTreasury(tx);
+      const unemp = round.payout.unemp;
+      const unempSum = unemp ? await tx.get<UnemploymentSummary>(this.path('summaries', 'unemployment')) : null;
+      if (unemp) {
+        const counts: Record<string, number> = { ...(unempSum?.counts ?? {}) };
+        for (const k of unemp.paid) counts[k] = Math.max(0, (counts[k] ?? 0) - 1);
+        for (const [k, n] of Object.entries(unemp.reset)) counts[k] = n;
+        tx.set(this.path('summaries', 'unemployment'), { counts, updatedAt: nowISO() } as UnemploymentSummary);
+      }
       let income = 0;
       for (const e of round.payout.entries ?? []) {
         this.reversalWrite(tx, e, by, '월급 지급 취소');

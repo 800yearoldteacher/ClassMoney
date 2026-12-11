@@ -128,6 +128,8 @@ export interface RoundDoc {
     entries: LedgerRef[];
     /** 디지털 모드: 월급에서 원천징수한 세금 회차 항목(지급 취소 때 '낼 차례'로 되돌림) */
     withheld?: { rid: string; key: string; amount: number }[];
+    /** 실업급여 횟수 변화(지급 취소 때 되돌림): 받은 번호, 직업이 생겨 0으로 돌린 번호의 이전 횟수 */
+    unemp?: { paid: string[]; reset: Record<string, number> };
   } | null;
 }
 

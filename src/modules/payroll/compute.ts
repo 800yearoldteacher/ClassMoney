@@ -13,6 +13,8 @@ export interface PayrollRow {
   taxThisRound: number;
   split: DenominationSplit;
   carriedCount: number;
+  /** 직업이 없어 실업급여를 받는 줄 */
+  unemployment: boolean;
 }
 
 export interface PayrollSheet {
@@ -69,6 +71,7 @@ export function buildPayrollSheet(
       taxThisRound: taxByRound[key] ?? 0,
       split: splitDenominations(line.net, cls.denominations),
       carriedCount: carried,
+      unemployment: round.items[key]?.kind === 'unemployment',
     });
   }
   const lines: Record<string, PayrollLine> = {};

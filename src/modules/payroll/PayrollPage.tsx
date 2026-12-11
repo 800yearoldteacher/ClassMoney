@@ -160,7 +160,17 @@ export function PayrollPage({ data }: { data: ClassData }) {
                       {r.slot.no}
                     </td>
                     <td>{r.slot.nickname}</td>
-                    <td>{r.job ? <><Icon value={r.job.icon} /> {r.job.name}</> : <span className="muted">없음</span>}</td>
+                    <td>
+                      {r.job ? (
+                        <>
+                          <Icon value={r.job.icon} /> {r.job.name}
+                        </>
+                      ) : r.unemployment ? (
+                        <span className="badge wait">실업급여</span>
+                      ) : (
+                        <span className="muted">없음</span>
+                      )}
+                    </td>
                     <td className="r num">{r.line.gross}</td>
                     <td className="r num" style={{ color: r.line.principal ? 'var(--arrears)' : undefined }}>
                       {r.line.principal ? `−${r.line.principal}` : ''}

@@ -1,7 +1,7 @@
 // 세금·월급 주기·연체료 설정(교사용)
 import { useEffect, useState } from 'react';
-import type { ClassData } from '../../app/classData';
-import { useList, useRepo } from '../../app/session';
+import { slotLabel, type ClassData } from '../../app/classData';
+import { useDoc, useList, useRepo } from '../../app/session';
 import { addDays, addMonths, formatKoreanDate, isISODate, todaySeoul, type PeriodUnit } from '../../domain/dates';
 import {
   LATE_FEE_SCOPE_LABELS,
@@ -13,7 +13,7 @@ import {
 import { computeTax, type TaxMethod } from '../../domain/payroll';
 import { describeSchedule, occurrences, SCHEDULE_KIND_LABELS, type ScheduleKind } from '../../domain/schedule';
 import type { WithId } from '../../data/store';
-import type { ClassDoc, InterestPolicyDoc, ScheduleDoc, TaxDoc } from '../../data/types';
+import type { ClassDoc, InterestPolicyDoc, ScheduleDoc, TaxDoc, UnemploymentConfig, UnemploymentSummary } from '../../data/types';
 import { useAction, useToast } from '../../ui/components';
 
 export const PERIOD_LABELS: Record<PeriodUnit, string> = { day: '일', week: '주', month: '월' };
@@ -29,6 +29,7 @@ export function TaxSettings({ data }: { data: ClassData }) {
     <div>
       <h1>🏛️ 세금·월급 주기</h1>
       {salary && <SchedulePanel title="💵 월급 주기" schedule={salary} cls={cls} />}
+      <UnemploymentPanel data={data} />
       {taxes.data.map((t) => {
         const sch = schedules.data.find((s) => s.id === t.scheduleId);
         const policy = policies.data.find((p) => p.id === t.lateFeePolicyId) ?? null;
@@ -319,3 +320,72 @@ function LateFeePanel({ tax, policy, cls }: { tax: WithId<TaxDoc>; policy: WithI
   );
 }
 
+
+/** 실업급여: 직업이 없는 학생에게 월급날 함께 주는 돈(새로 생기는 돈, 나라 금고에서 나가지 않음) */
+function UnemploymentPanel({ data }: { data: ClassData }) {
+  const repo = useRepo();
+  const toast = useToast();
+  const { busy, run } = useAction();
+  const cls = data.cls!;
+  const cfg = useDoc<UnemploymentConfig>(repo.path('config', 'unemployment')).data;
+  const sum = useDoc<UnemploymentSummary>(repo.path('summaries', 'unemployment')).data;
+  const [form, setForm] = useState<UnemploymentConfig>({ on: false, amount: 100, maxCount: 4 });
+  useEffect(() => {
+    if (cfg) setForm({ on: cfg.on, amount: cfg.amount, maxCount: cfg.maxCount });
+  }, [cfg?.on, cfg?.amount, cfg?.maxCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  const jobless = data.slots.filter((s) => s.nickname && !s.jobId);
+  return (
+    <div className="panel">
+      <h2>🌱 실업급여</h2>
+      <p className="small muted" style={{ marginTop: 0 }}>
+        직업이 없는 학생(별명이 있는 칸)에게 <b>월급날</b> 정해진 금액을 줍니다. 월급처럼 새로 생기는 돈이라 나라 금고에서 나가지 않습니다. 직업을 얻어 월급을
+        받으면 받은 횟수는 0부터 다시 셉니다. 바꾼 설정은 다음에 새로 만들어지는 월급 회차부터 적용됩니다.
+      </p>
+      <div className="row" style={{ alignItems: 'flex-end' }}>
+        <label className="row" style={{ gap: '0.4em' }}>
+          <input type="checkbox" checked={form.on} onChange={(e) => setForm({ ...form, on: e.target.checked })} />
+          실업급여 주기
+        </label>
+        <label className="field" style={{ margin: 0 }}>
+          <span>한 번에({cls.currency})</span>
+          <input className="w-num" type="number" min={0} step={cls.minUnit} value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} />
+        </label>
+        <label className="field" style={{ margin: 0 }}>
+          <span>최대 횟수(0 = 제한 없음)</span>
+          <input className="w-num" type="number" min={0} value={form.maxCount} onChange={(e) => setForm({ ...form, maxCount: Number(e.target.value) })} />
+        </label>
+        <button
+          className="btn primary"
+          disabled={busy}
+          onClick={() =>
+            run(async () => {
+              await repo.saveUnemployment(form);
+              toast.done('실업급여 설정을 저장했습니다.');
+            })
+          }
+        >
+          저장
+        </button>
+      </div>
+      {jobless.length > 0 && (
+        <div className="row small" style={{ marginTop: '0.8em', gap: '0.4em 1em' }}>
+          <span className="muted">지금 직업 없는 학생(받은 횟수):</span>
+          {jobless.map((s) => {
+            const n = sum?.counts?.[String(s.no)] ?? 0;
+            const full = !!form.maxCount && n >= form.maxCount;
+            return (
+              <span key={s.no} className="row" style={{ gap: '0.3em' }}>
+                {slotLabel(s)} <span className={`badge ${full ? 'arrears' : ''}`}>{n}회</span>
+                {n > 0 && (
+                  <button className="btn sm" disabled={busy} title="받은 횟수를 0으로" onClick={() => run(() => repo.resetUnemploymentCount(s.no))}>
+                    0으로
+                  </button>
+                )}
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
