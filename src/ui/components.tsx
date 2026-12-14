@@ -1,5 +1,5 @@
 // 공통 화면 부품: 모달, 잠금번호 키패드, 되돌리기 알림, 금액 표시
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { feedback } from './feedback';
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
@@ -21,6 +21,36 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
         {children}
       </div>
     </div>
+  );
+}
+
+/**
+ * 숫자 입력 칸. 일반 <input type="number">와 같게 쓰되,
+ * 입력하는 동안에는 칸을 완전히 비울 수 있습니다(값이 0이 되어도 '0'이 다시 나타나지 않음).
+ * 칸을 벗어나면 실제 저장된 값으로 다시 보여 줍니다.
+ */
+export function NumInput({
+  value,
+  onChange,
+  onBlur,
+  ...rest
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value'> & { value: number | string | null | undefined }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? (value == null ? '' : String(value));
+  return (
+    <input
+      {...rest}
+      type="number"
+      value={shown}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        onChange?.(e);
+      }}
+      onBlur={(e) => {
+        setDraft(null);
+        onBlur?.(e);
+      }}
+    />
   );
 }
 

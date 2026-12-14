@@ -5,7 +5,7 @@ import { useList, useRepo, useSession } from '../../app/session';
 import type { DeviceCredentials } from '../../data/auth';
 import { todaySeoul } from '../../domain/dates';
 import type { AccountIndex, MemberDoc } from '../../data/types';
-import { Modal, useAction, useToast } from '../../ui/components';
+import { Modal, NumInput, useAction, useToast } from '../../ui/components';
 import { useUsageToday } from '../../app/UsageKeeper';
 import { deviceUsage, FREE_DAILY, type UsageLimit } from '../../data/usage';
 
@@ -217,11 +217,11 @@ function UsagePanel() {
         </label>
         <label className="field">
           <span>읽기 기준</span>
-          <input className="w-num" type="number" min={0} value={f.reads} onChange={(e) => setEdit({ ...f, reads: Number(e.target.value) })} />
+          <NumInput className="w-num" min={0} value={f.reads} onChange={(e) => setEdit({ ...f, reads: Number(e.target.value) })} />
         </label>
         <label className="field">
           <span>쓰기 기준</span>
-          <input className="w-num" type="number" min={0} value={f.writes} onChange={(e) => setEdit({ ...f, writes: Number(e.target.value) })} />
+          <NumInput className="w-num" min={0} value={f.writes} onChange={(e) => setEdit({ ...f, writes: Number(e.target.value) })} />
         </label>
         <button
           className="btn primary"

@@ -6,7 +6,7 @@ import { formatKoreanDate, isISODate, todaySeoul } from '../../domain/dates';
 import { parseDenominations, splitDenominations } from '../../domain/denominations';
 import { percentOf, roundToUnit, ROUNDING_LABELS, type RoundingMode } from '../../domain/money';
 import type { ClassDoc } from '../../data/types';
-import { useAction, useToast } from '../../ui/components';
+import { NumInput, useAction, useToast } from '../../ui/components';
 import { APP_ICON_CHOICES, appIconUrl, applyAppIcon, getAppIcon, type AppIconId } from '../../ui/icons';
 
 export function ClassSettings({ data }: { data: ClassData }) {
@@ -72,7 +72,7 @@ export function ClassSettings({ data }: { data: ClassData }) {
           </label>
           <label className="field">
             <span>최소 금액 단위</span>
-            <input className="w-num" type="number" min={1} value={form.minUnit} onChange={(e) => setForm({ ...form, minUnit: Number(e.target.value) })} />
+            <NumInput className="w-num" min={1} value={form.minUnit} onChange={(e) => setForm({ ...form, minUnit: Number(e.target.value) })} />
           </label>
           <label className="field">
             <span>반올림 방식</span>
@@ -176,7 +176,7 @@ function StudentCountPanel({ cls }: { cls: ClassDoc }) {
       <div className="row">
         <label className="field" style={{ margin: 0 }}>
           <span>학생 수(번호 칸)</span>
-          <input className="w-num" type="number" min={1} max={60} value={n} onChange={(e) => setN(Number(e.target.value))} />
+          <NumInput className="w-num" min={1} max={60} value={n} onChange={(e) => setN(Number(e.target.value))} />
         </label>
         <button
           className="btn"

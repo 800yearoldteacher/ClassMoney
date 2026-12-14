@@ -5,7 +5,7 @@ import { useDoc, useRepo } from '../../app/session';
 import { seatRent, seatSalePrice } from '../../domain/seats';
 import type { WithId } from '../../data/store';
 import type { AuctionDoc, SeatMapDoc } from '../../data/types';
-import { useAction, useToast } from '../../ui/components';
+import { NumInput, useAction, useToast } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
 import { Icon } from '../../ui/icons';
 import { KIND_LABEL, LiveAuction, useAuctions } from './AuctionBoard';
@@ -80,9 +80,8 @@ export function AuctionTeacher({ data }: { data: ClassData }) {
               </label>
               <label className="field" style={{ margin: 0 }}>
                 <span>시작 가격({cls.currency})</span>
-                <input
+                <NumInput
                   className="w-num"
-                  type="number"
                   min={cls.minUnit}
                   step={cls.minUnit}
                   value={start || suggested || ''}
@@ -91,7 +90,7 @@ export function AuctionTeacher({ data }: { data: ClassData }) {
               </label>
               <label className="field" style={{ margin: 0 }}>
                 <span>한 번에 올리는 값</span>
-                <input className="w-num" type="number" min={cls.minUnit} step={cls.minUnit} value={step} onChange={(e) => setStep(Number(e.target.value))} />
+                <NumInput className="w-num" min={cls.minUnit} step={cls.minUnit} value={step} onChange={(e) => setStep(Number(e.target.value))} />
               </label>
               <button
                 className="btn primary"

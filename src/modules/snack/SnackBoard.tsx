@@ -8,7 +8,7 @@ import { DEFAULT_SNACK_CONFIG, SnackRepo } from '../../data/moduleRepos';
 import { AppError } from '../../data/repo';
 import type { WithId } from '../../data/store';
 import type { Actor, SnackChange, SnackConfig, SnackDay, SnackItem, SnackItemFields, SnackOrder, SnackOrderStatus, SnackSale } from '../../data/types';
-import { Modal, useAction, useToast } from '../../ui/components';
+import { Modal, NumInput, useAction, useToast } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
 import { Icon } from '../../ui/icons';
 
@@ -141,7 +141,7 @@ function SellTab({ data, actor, ctx }: { data: ClassData; actor: Actor; ctx: Ret
             {i.name}
             <span className="sub">
               {i.price}
-              {cls.currency} · 남은 {i.stock}개
+              {cls.currency} · {i.stock}개 남음
             </span>
           </button>
         ))}
@@ -375,11 +375,11 @@ function ItemEditor({
         </label>
         <label className="field">
           <span>가격</span>
-          <input className="w-num" type="number" min={0} value={f.price} onChange={(e) => setF({ ...f, price: Number(e.target.value) })} />
+          <NumInput className="w-num" min={0} value={f.price} onChange={(e) => setF({ ...f, price: Number(e.target.value) })} />
         </label>
         <label className="field">
           <span>재고</span>
-          <input className="w-num" type="number" min={0} value={f.stock} onChange={(e) => setF({ ...f, stock: Number(e.target.value) })} />
+          <NumInput className="w-num" min={0} value={f.stock} onChange={(e) => setF({ ...f, stock: Number(e.target.value) })} />
         </label>
       </div>
       {isTeacher && editing.item && (
@@ -417,7 +417,7 @@ function OrdersTab({ data, actor, snack }: { data: ClassData; actor: Actor; snac
           </label>
           <label className="field">
             <span>몇 개</span>
-            <input className="w-num" type="number" min={1} value={f.qty} onChange={(e) => setF({ ...f, qty: Number(e.target.value) })} />
+            <NumInput className="w-num" min={1} value={f.qty} onChange={(e) => setF({ ...f, qty: Number(e.target.value) })} />
           </label>
           <label className="field" style={{ flex: 1 }}>
             <span>메모</span>

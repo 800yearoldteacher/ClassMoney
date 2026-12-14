@@ -14,7 +14,7 @@ import { computeTax, type TaxMethod } from '../../domain/payroll';
 import { describeSchedule, occurrences, SCHEDULE_KIND_LABELS, type ScheduleKind } from '../../domain/schedule';
 import type { WithId } from '../../data/store';
 import type { ClassDoc, InterestPolicyDoc, ScheduleDoc, TaxDoc, UnemploymentConfig, UnemploymentSummary } from '../../data/types';
-import { useAction, useToast } from '../../ui/components';
+import { NumInput, useAction, useToast } from '../../ui/components';
 
 export const PERIOD_LABELS: Record<PeriodUnit, string> = { day: '일', week: '주', month: '월' };
 
@@ -68,7 +68,7 @@ function TaxPanel({ tax, cls }: { tax: WithId<TaxDoc>; cls: ClassDoc }) {
         </label>
         <label className="field">
           <span>{form.method === 'rate' ? '세율(%)' : `금액(${cls.currency})`}</span>
-          <input className="w-num" type="number" min={0} value={form.value} onChange={(e) => setForm({ ...form, value: Number(e.target.value) })} />
+          <NumInput className="w-num" min={0} value={form.value} onChange={(e) => setForm({ ...form, value: Number(e.target.value) })} />
         </label>
       </div>
       <div className="notice info small">
@@ -137,13 +137,13 @@ export function SchedulePanel({ title, schedule, cls, taxId }: { title: string; 
         {form.kind === 'monthly' && (
           <label className="field">
             <span>날짜</span>
-            <input className="w-num" type="number" min={1} max={31} value={form.dayOfMonth ?? 1} onChange={(e) => setForm({ ...form, dayOfMonth: Number(e.target.value) })} />
+            <NumInput className="w-num" min={1} max={31} value={form.dayOfMonth ?? 1} onChange={(e) => setForm({ ...form, dayOfMonth: Number(e.target.value) })} />
           </label>
         )}
         {form.kind === 'everyNDays' && (
           <label className="field">
             <span>며칠마다</span>
-            <input className="w-num" type="number" min={1} value={form.n ?? 7} onChange={(e) => setForm({ ...form, n: Number(e.target.value) })} />
+            <NumInput className="w-num" min={1} value={form.n ?? 7} onChange={(e) => setForm({ ...form, n: Number(e.target.value) })} />
           </label>
         )}
         {form.kind === 'daily' && (
@@ -258,12 +258,12 @@ function LateFeePanel({ tax, policy, cls }: { tax: WithId<TaxDoc>; policy: WithI
             {form.method === 'rate' ? (
               <label className="field">
                 <span>{unitLabel}마다 몇 %</span>
-                <input className="w-num" type="number" min={0} step="0.1" value={form.ratePercent ?? 0} onChange={(e) => setForm({ ...form, ratePercent: Number(e.target.value) })} />
+                <NumInput className="w-num" min={0} step="0.1" value={form.ratePercent ?? 0} onChange={(e) => setForm({ ...form, ratePercent: Number(e.target.value) })} />
               </label>
             ) : (
               <label className="field">
                 <span>금액({cls.currency})</span>
-                <input className="w-num" type="number" min={0} value={form.amount ?? 0} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} />
+                <NumInput className="w-num" min={0} value={form.amount ?? 0} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} />
               </label>
             )}
             <label className="field">
@@ -348,11 +348,11 @@ function UnemploymentPanel({ data }: { data: ClassData }) {
         </label>
         <label className="field" style={{ margin: 0 }}>
           <span>한 번에({cls.currency})</span>
-          <input className="w-num" type="number" min={0} step={cls.minUnit} value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} />
+          <NumInput className="w-num" min={0} step={cls.minUnit} value={form.amount} onChange={(e) => setForm({ ...form, amount: Number(e.target.value) })} />
         </label>
         <label className="field" style={{ margin: 0 }}>
           <span>최대 횟수(0 = 제한 없음)</span>
-          <input className="w-num" type="number" min={0} value={form.maxCount} onChange={(e) => setForm({ ...form, maxCount: Number(e.target.value) })} />
+          <NumInput className="w-num" min={0} value={form.maxCount} onChange={(e) => setForm({ ...form, maxCount: Number(e.target.value) })} />
         </label>
         <button
           className="btn primary"

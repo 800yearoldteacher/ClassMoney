@@ -6,7 +6,7 @@ import type { PeriodUnit } from '../../domain/dates';
 import type { InterestMethod } from '../../domain/interest';
 import { RENT_SCHEDULE_ID, RentRepo } from '../../data/moduleRepos';
 import type { InterestPolicyDoc, RentConfig, RentSummary, ScheduleDoc } from '../../data/types';
-import { useAction, useToast } from '../../ui/components';
+import { NumInput, useAction, useToast } from '../../ui/components';
 import { Icon } from '../../ui/icons';
 import { PERIOD_LABELS, SchedulePanel } from '../tax/TaxSettings';
 import { RentBoard, useRent } from './RentBoard';
@@ -93,12 +93,12 @@ function RentSettings({ cfg, unit }: { cfg: RentConfig; unit: string }) {
           {p.method === 'rate' ? (
             <label className="field">
               <span>{PERIOD_LABELS[p.periodUnit]}마다 몇 %</span>
-              <input className="w-num" type="number" min={0} step={0.1} value={p.ratePercent ?? 0} onChange={(e) => setP({ ...p, ratePercent: Number(e.target.value) })} />
+              <NumInput className="w-num" min={0} step={0.1} value={p.ratePercent ?? 0} onChange={(e) => setP({ ...p, ratePercent: Number(e.target.value) })} />
             </label>
           ) : (
             <label className="field">
               <span>금액({unit})</span>
-              <input className="w-num" type="number" min={0} value={p.amount ?? 0} onChange={(e) => setP({ ...p, amount: Number(e.target.value) })} />
+              <NumInput className="w-num" min={0} value={p.amount ?? 0} onChange={(e) => setP({ ...p, amount: Number(e.target.value) })} />
             </label>
           )}
           <label className="field">

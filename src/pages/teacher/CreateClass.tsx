@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useSession } from '../../app/session';
 import { ClassRepo } from '../../data/repo';
 import { STARTER_TEMPLATE, type ClassTemplate } from '../../data/template';
-import { useAction } from '../../ui/components';
+import { NumInput, useAction } from '../../ui/components';
 
 type Preset = 'full' | 'simple';
 type Mode = 'physical' | 'digital';
@@ -80,7 +80,7 @@ export function CreateClass() {
           </div>
           <label className="field">
             <span>학생 수</span>
-            <input className="w-num" type="number" min={1} max={60} value={count} onChange={(e) => setCount(Number(e.target.value))} />
+            <NumInput className="w-num" min={1} max={60} value={count} onChange={(e) => setCount(Number(e.target.value))} />
           </label>
           <div className="field">
             <span>시작 설정</span>

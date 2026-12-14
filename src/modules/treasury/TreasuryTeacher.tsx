@@ -5,7 +5,7 @@ import { useDoc, useRepo } from '../../app/session';
 import { formatKoreanDate, isISODate, todaySeoul } from '../../domain/dates';
 import type { WithId } from '../../data/store';
 import type { LedgerEntry, TreasurySummary } from '../../data/types';
-import { Money, useAction, useToast } from '../../ui/components';
+import { Money, NumInput, useAction, useToast } from '../../ui/components';
 
 export function TreasuryTeacher({ data }: { data: ClassData }) {
   const repo = useRepo();
@@ -70,7 +70,7 @@ export function TreasuryTeacher({ data }: { data: ClassData }) {
         >
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="날짜" />
           <input placeholder="용도(예: 학급 파티 간식)" value={memo} onChange={(e) => setMemo(e.target.value)} style={{ flex: '1 1 220px' }} aria-label="용도" />
-          <input className="w-num" type="number" min={1} placeholder="금액" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="금액" />
+          <NumInput className="w-num" min={1} placeholder="금액" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="금액" />
           <span>{cls.currency}</span>
           <button className="btn primary" disabled={!valid || busy}>
             기록

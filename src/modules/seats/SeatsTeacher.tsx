@@ -20,7 +20,7 @@ import {
 } from '../../domain/seats';
 import { DEFAULT_SEAT_MAP, SeatRepo } from '../../data/moduleRepos';
 import type { ClassDoc, Landmark, LandmarkType, SavedLayout, Seat, SeatMapDoc } from '../../data/types';
-import { Modal, useAction, useToast } from '../../ui/components';
+import { Modal, NumInput, useAction, useToast } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
 import { Icon } from '../../ui/icons';
 import { koreanDate, PrintHeader, printElement, printPage } from '../../ui/print';
@@ -346,11 +346,11 @@ function LayoutEditor({ data, ctx }: { data: ClassData; ctx: ReturnType<typeof u
             </label>
             <label className="field" style={{ margin: 0 }}>
               <span>가로</span>
-              <input className="w-num" type="number" step={0.5} min={0.5} value={oneLm.w} onChange={(e) => change({ ...draft, landmarks: { ...draft.landmarks, [selLmIds[0]]: { ...oneLm, w: Number(e.target.value) || 0.5 } } })} />
+              <NumInput className="w-num" step={0.5} min={0.5} value={oneLm.w} onChange={(e) => change({ ...draft, landmarks: { ...draft.landmarks, [selLmIds[0]]: { ...oneLm, w: Number(e.target.value) || 0.5 } } })} />
             </label>
             <label className="field" style={{ margin: 0 }}>
               <span>세로</span>
-              <input className="w-num" type="number" step={0.5} min={0.5} value={oneLm.h} onChange={(e) => change({ ...draft, landmarks: { ...draft.landmarks, [selLmIds[0]]: { ...oneLm, h: Number(e.target.value) || 0.5 } } })} />
+              <NumInput className="w-num" step={0.5} min={0.5} value={oneLm.h} onChange={(e) => change({ ...draft, landmarks: { ...draft.landmarks, [selLmIds[0]]: { ...oneLm, h: Number(e.target.value) || 0.5 } } })} />
             </label>
             <label className="field" style={{ margin: 0 }}>
               <span>선호 강도(자동 가격)</span>
@@ -367,8 +367,8 @@ function LayoutEditor({ data, ctx }: { data: ClassData; ctx: ReturnType<typeof u
         <div className="row" style={{ marginTop: '0.5em' }}>
           <label className="row small" style={{ gap: '0.3em' }}>
             판 크기
-            <input className="w-num" type="number" min={8} max={60} value={draft.width} onChange={(e) => change({ ...draft, width: clamp(Number(e.target.value), 8, 60) })} />×
-            <input className="w-num" type="number" min={6} max={40} value={draft.height} onChange={(e) => change({ ...draft, height: clamp(Number(e.target.value), 6, 40) })} />칸
+            <NumInput className="w-num" min={8} max={60} value={draft.width} onChange={(e) => change({ ...draft, width: clamp(Number(e.target.value), 8, 60) })} />×
+            <NumInput className="w-num" min={6} max={40} value={draft.height} onChange={(e) => change({ ...draft, height: clamp(Number(e.target.value), 6, 40) })} />칸
           </label>
           <label className="row small" style={{ gap: '0.3em' }}>
             교탁
@@ -466,18 +466,18 @@ function TemplateModal({
           <>
             <label className="field">
               <span>행</span>
-              <input className="w-num" type="number" min={1} max={12} value={rows} onChange={(e) => setRows(Number(e.target.value))} />
+              <NumInput className="w-num" min={1} max={12} value={rows} onChange={(e) => setRows(Number(e.target.value))} />
             </label>
             <label className="field">
               <span>열</span>
-              <input className="w-num" type="number" min={1} max={12} value={cols} onChange={(e) => setCols(Number(e.target.value))} />
+              <NumInput className="w-num" min={1} max={12} value={cols} onChange={(e) => setCols(Number(e.target.value))} />
             </label>
           </>
         ) : (
           choice !== 'empty' && (
             <label className="field">
               <span>자리 수</span>
-              <input className="w-num" type="number" min={1} max={60} value={n} onChange={(e) => setN(Number(e.target.value))} />
+              <NumInput className="w-num" min={1} max={60} value={n} onChange={(e) => setN(Number(e.target.value))} />
             </label>
           )
         )}
@@ -584,23 +584,23 @@ function PricingPanel({ map, seats, cls }: { map: SeatMapDoc; seats: SeatRepo; c
         </label>
         <label className="field">
           <span>기본 임대료</span>
-          <input className="w-num" type="number" min={0} value={f.baseRent} onChange={(e) => setF({ ...f, baseRent: Number(e.target.value) })} />
+          <NumInput className="w-num" min={0} value={f.baseRent} onChange={(e) => setF({ ...f, baseRent: Number(e.target.value) })} />
         </label>
         {f.priceMode === 'survey' && (
           <label className="field">
             <span>선호 1명당</span>
-            <input className="w-num" type="number" min={0} value={f.perPref} onChange={(e) => setF({ ...f, perPref: Number(e.target.value) })} />
+            <NumInput className="w-num" min={0} value={f.perPref} onChange={(e) => setF({ ...f, perPref: Number(e.target.value) })} />
           </label>
         )}
         {f.priceMode === 'auto' && (
           <label className="field">
             <span>점수 1점당</span>
-            <input className="w-num" type="number" min={0} value={f.perPoint} onChange={(e) => setF({ ...f, perPoint: Number(e.target.value) })} />
+            <NumInput className="w-num" min={0} value={f.perPoint} onChange={(e) => setF({ ...f, perPoint: Number(e.target.value) })} />
           </label>
         )}
         <label className="field">
           <span>매매가 배수</span>
-          <input className="w-num" type="number" min={0} step={0.5} value={f.saleMultiplier} onChange={(e) => setF({ ...f, saleMultiplier: Number(e.target.value) })} />
+          <NumInput className="w-num" min={0} step={0.5} value={f.saleMultiplier} onChange={(e) => setF({ ...f, saleMultiplier: Number(e.target.value) })} />
         </label>
         <label className="row" style={{ gap: '0.3em', alignSelf: 'center' }}>
           <input type="checkbox" checked={f.showEmpty} onChange={(e) => setF({ ...f, showEmpty: e.target.checked })} /> '빈자리' 글자 보이기
@@ -692,12 +692,12 @@ function SeatModal({ seatId, data, ctx, onClose }: { seatId: string; data: Class
         ) : ctx.map.priceMode === 'manual' ? (
           <label className="field">
             <span>임대료 직접</span>
-            <input className="w-num" type="number" min={0} value={manualRent ?? ''} placeholder={String(ctx.map.baseRent)} onChange={(e) => setManualRent(e.target.value === '' ? null : Number(e.target.value))} />
+            <NumInput className="w-num" min={0} value={manualRent ?? ''} placeholder={String(ctx.map.baseRent)} onChange={(e) => setManualRent(e.target.value === '' ? null : Number(e.target.value))} />
           </label>
         ) : (
           <label className="field">
             <span>이 자리를 원한 학생 수</span>
-            <input className="w-num" type="number" min={0} value={prefCount} onChange={(e) => setPrefCount(Number(e.target.value))} />
+            <NumInput className="w-num" min={0} value={prefCount} onChange={(e) => setPrefCount(Number(e.target.value))} />
           </label>
         )}
       </div>

@@ -6,7 +6,7 @@ import { todaySeoul, weekRange } from '../../domain/dates';
 import { depositInterest, savingsInterest } from '../../domain/interest';
 import { ClassRepo } from '../../data/repo';
 import type { BankAccount, BankProduct, BankSummary, ClassDoc } from '../../data/types';
-import { Modal, Money, useAction, useToast } from '../../ui/components';
+import { Modal, Money, NumInput, useAction, useToast } from '../../ui/components';
 import { BankBoard } from './BankBoard';
 import { Icon } from '../../ui/icons';
 
@@ -162,7 +162,7 @@ function ProductEditor({ editing, cls, onClose }: { editing: { id: string | null
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <label className="field">
           <span>{isDeposit ? '기간' : '회차 수(주마다 1번)'}</span>
-          <input className="w-num" type="number" min={1} value={p.termPeriods} onChange={(e) => setP({ ...p, termPeriods: Number(e.target.value) })} />
+          <NumInput className="w-num" min={1} value={p.termPeriods} onChange={(e) => setP({ ...p, termPeriods: Number(e.target.value) })} />
         </label>
         {isDeposit && (
           <label className="field">
@@ -176,7 +176,7 @@ function ProductEditor({ editing, cls, onClose }: { editing: { id: string | null
         )}
         <label className="field">
           <span>{unit}마다 이율(%)</span>
-          <input className="w-num" type="number" min={0} step="0.1" value={p.ratePercent} onChange={(e) => setP({ ...p, ratePercent: Number(e.target.value) })} />
+          <NumInput className="w-num" min={0} step="0.1" value={p.ratePercent} onChange={(e) => setP({ ...p, ratePercent: Number(e.target.value) })} />
         </label>
         <label className="field">
           <span>계산</span>
@@ -190,11 +190,11 @@ function ProductEditor({ editing, cls, onClose }: { editing: { id: string | null
         <div className="row">
           <label className="field">
             <span>최소 금액</span>
-            <input className="w-num" type="number" min={0} value={p.minAmount ?? ''} onChange={(e) => setP({ ...p, minAmount: numOrNull(e.target.value) })} />
+            <NumInput className="w-num" min={0} value={p.minAmount ?? ''} onChange={(e) => setP({ ...p, minAmount: numOrNull(e.target.value) })} />
           </label>
           <label className="field">
             <span>최대 금액(빈칸: 제한 없음)</span>
-            <input className="w-num" type="number" min={0} value={p.maxAmount ?? ''} onChange={(e) => setP({ ...p, maxAmount: numOrNull(e.target.value) })} />
+            <NumInput className="w-num" min={0} value={p.maxAmount ?? ''} onChange={(e) => setP({ ...p, maxAmount: numOrNull(e.target.value) })} />
           </label>
         </div>
       ) : (
@@ -206,9 +206,8 @@ function ProductEditor({ editing, cls, onClose }: { editing: { id: string | null
           <div className="row">
             <label className="field">
               <span>{fixed ? '1회 금액' : '1회 최소'}</span>
-              <input
+              <NumInput
                 className="w-num"
-                type="number"
                 min={0}
                 value={p.installmentMin ?? ''}
                 onChange={(e) => {
@@ -220,7 +219,7 @@ function ProductEditor({ editing, cls, onClose }: { editing: { id: string | null
             {!fixed && (
               <label className="field">
                 <span>1회 최대(빈칸: 제한 없음)</span>
-                <input className="w-num" type="number" min={0} value={p.installmentMax ?? ''} onChange={(e) => setP({ ...p, installmentMax: numOrNull(e.target.value) })} />
+                <NumInput className="w-num" min={0} value={p.installmentMax ?? ''} onChange={(e) => setP({ ...p, installmentMax: numOrNull(e.target.value) })} />
               </label>
             )}
           </div>

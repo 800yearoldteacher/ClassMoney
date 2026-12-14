@@ -4,7 +4,7 @@ import type { ClassData } from '../../app/classData';
 import { useRepo } from '../../app/session';
 import type { WithId } from '../../data/store';
 import type { Job, Slot } from '../../data/types';
-import { Modal, useAction, useToast } from '../../ui/components';
+import { Modal, NumInput, useAction, useToast } from '../../ui/components';
 import { Icon } from '../../ui/icons';
 import { AccountCell, JoinRequestsPanel } from './StudentAccounts';
 
@@ -179,11 +179,11 @@ function JobEditor({ editing, unit, onClose }: { editing: { id: string | null; j
       <div className="row">
         <label className="field">
           <span>정원</span>
-          <input className="w-num" type="number" min={0} value={job.capacity} onChange={(e) => setJob({ ...job, capacity: Number(e.target.value) })} />
+          <NumInput className="w-num" min={0} value={job.capacity} onChange={(e) => setJob({ ...job, capacity: Number(e.target.value) })} />
         </label>
         <label className="field">
           <span>월급({unit})</span>
-          <input className="w-num" type="number" min={0} value={job.salary} onChange={(e) => setJob({ ...job, salary: Number(e.target.value) })} />
+          <NumInput className="w-num" min={0} value={job.salary} onChange={(e) => setJob({ ...job, salary: Number(e.target.value) })} />
         </label>
       </div>
       <label className="field">

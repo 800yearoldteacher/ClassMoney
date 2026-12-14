@@ -4,7 +4,7 @@ import { slotLabel, type ClassData } from '../../app/classData';
 import { useList, useRepo } from '../../app/session';
 import { StudentRepo } from '../../data/studentRepo';
 import type { Wallet } from '../../data/types';
-import { Modal, Money, useAction, useToast } from '../../ui/components';
+import { Modal, Money, NumInput, useAction, useToast } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
 import { LedgerList } from '../student/LedgerList';
 
@@ -109,7 +109,7 @@ function AdjustModal({ data, slots, onClose }: { data: ClassData; slots: number[
       <div className="row" style={{ marginTop: '0.6em' }}>
         <label className="field">
           <span>금액({cls.currency})</span>
-          <input className="w-num" type="number" min={0} step={cls.minUnit} value={amount || ''} onChange={(e) => setAmount(Math.max(0, Math.floor(Number(e.target.value))))} />
+          <NumInput className="w-num" min={0} step={cls.minUnit} value={amount || ''} onChange={(e) => setAmount(Math.max(0, Math.floor(Number(e.target.value))))} />
         </label>
         <label className="field" style={{ flex: 1 }}>
           <span>까닭(학생 거래 내역에 보입니다)</span>

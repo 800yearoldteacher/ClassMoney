@@ -6,7 +6,7 @@ import { todaySeoul } from '../../domain/dates';
 import { policyState } from '../../data/insuranceRepo';
 import type { WithId } from '../../data/store';
 import type { InsuranceProduct, InsuranceSummary } from '../../data/types';
-import { Modal, Money, useAction, useToast } from '../../ui/components';
+import { Modal, Money, NumInput, useAction, useToast } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
 import { Icon } from '../../ui/icons';
 import { PolicyCard, useInsurance } from './InsuranceBoard';
@@ -178,7 +178,7 @@ function ProductModal({ data, product, order, onClose }: { data: ClassData; prod
   const num = (k: keyof InsuranceProduct, label: string, step = 1) => (
     <label className="field">
       <span>{label}</span>
-      <input className="w-num" type="number" min={step} step={step} value={f[k] as number} onChange={(e) => setF({ ...f, [k]: Number(e.target.value) })} />
+      <NumInput className="w-num" min={step} step={step} value={f[k] as number} onChange={(e) => setF({ ...f, [k]: Number(e.target.value) })} />
     </label>
   );
   return (

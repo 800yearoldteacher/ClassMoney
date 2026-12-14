@@ -4,7 +4,7 @@ import { slotLabel, type ClassData } from '../../app/classData';
 import { CREDIT_EVENT_LABELS, type CreditEvent } from '../../domain/credit';
 import { formatKoreanDate } from '../../domain/dates';
 import type { CreditConfig } from '../../data/types';
-import { useAction, useToast } from '../../ui/components';
+import { NumInput, useAction, useToast } from '../../ui/components';
 import { Icon } from '../../ui/icons';
 import { GradeBadge, useCredit } from './CreditBoard';
 
@@ -105,16 +105,16 @@ export function CreditTeacher({ data }: { data: ClassData }) {
         <div className="row">
           <label className="field">
             <span>최근 며칠 기록으로</span>
-            <input className="w-num" type="number" min={7} max={365} value={f.windowDays} onChange={(e) => setF({ ...f, windowDays: Number(e.target.value) })} />
+            <NumInput className="w-num" min={7} max={365} value={f.windowDays} onChange={(e) => setF({ ...f, windowDays: Number(e.target.value) })} />
           </label>
           <label className="field">
             <span>기본 점수</span>
-            <input className="w-num" type="number" value={f.base} onChange={(e) => setF({ ...f, base: Number(e.target.value) })} />
+            <NumInput className="w-num" value={f.base} onChange={(e) => setF({ ...f, base: Number(e.target.value) })} />
           </label>
           {EVENTS.map((e) => (
             <label key={e} className="field">
               <span>{CREDIT_EVENT_LABELS[e]}(1번에)</span>
-              <input className="w-num" type="number" value={f[e]} onChange={(ev) => setF({ ...f, [e]: Number(ev.target.value) })} />
+              <NumInput className="w-num" value={f[e]} onChange={(ev) => setF({ ...f, [e]: Number(ev.target.value) })} />
             </label>
           ))}
         </div>
@@ -125,9 +125,8 @@ export function CreditTeacher({ data }: { data: ClassData }) {
           {f.grades.map((g, i) => (
             <span key={i} className="row" style={{ gap: '0.3em' }}>
               <input value={g.label} style={{ width: '6em' }} onChange={(e) => setF({ ...f, grades: f.grades.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
-              <input
+              <NumInput
                 className="w-num"
-                type="number"
                 min={0}
                 max={1000}
                 value={g.min}
@@ -161,9 +160,8 @@ function AdjustInput({ value, onSave }: { value: number; onSave: (v: number) => 
   const [v, setV] = useState(String(value));
   useEffect(() => setV(String(value)), [value]);
   return (
-    <input
+    <NumInput
       className="w-num"
-      type="number"
       step={10}
       value={v}
       style={{ width: '5em' }}

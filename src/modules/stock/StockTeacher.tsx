@@ -6,7 +6,7 @@ import { formatKoreanDate, todaySeoul } from '../../domain/dates';
 import { suggestPrice } from '../../domain/stock';
 import type { WithId } from '../../data/store';
 import type { StockSummary, StockTrade } from '../../data/types';
-import { Modal, Money, useAction, useToast } from '../../ui/components';
+import { Modal, Money, NumInput, useAction, useToast } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
 import { Icon } from '../../ui/icons';
 import { ChangeTag, PriceBoard, useMarket } from './StockBoard';
@@ -55,7 +55,7 @@ export function StockTeacher({ data }: { data: ClassData }) {
           <span className="spacer" />
           <label className="field" style={{ margin: 0 }}>
             <span>매매 수수료(%)</span>
-            <input className="w-num" type="number" min={0} max={100} step={0.5} value={fee} onChange={(e) => setFee(e.target.value)} />
+            <NumInput className="w-num" min={0} max={100} step={0.5} value={fee} onChange={(e) => setFee(e.target.value)} />
           </label>
           <button className="btn" disabled={Number(fee) === market.feePercent} onClick={() => run(() => sr.saveSettings({ feePercent: Number(fee) || 0 }))}>
             저장
@@ -108,9 +108,8 @@ function PricesPanel({ data }: { data: ClassData }) {
                 <ChangeTag s={s} />
               </td>
               <td className="r">
-                <input
+                <NumInput
                   className="w-num"
-                  type="number"
                   min={cls.minUnit}
                   step={cls.minUnit}
                   value={prices[s.id] ?? ''}
@@ -130,7 +129,7 @@ function PricesPanel({ data }: { data: ClassData }) {
         </button>
         <label className="row" style={{ gap: '0.3em' }}>
           ±
-          <input className="w-num" type="number" min={1} max={50} value={pct} onChange={(e) => setPct(Math.max(1, Math.min(50, Number(e.target.value) || 1)))} />% 안에서
+          <NumInput className="w-num" min={1} max={50} value={pct} onChange={(e) => setPct(Math.max(1, Math.min(50, Number(e.target.value) || 1)))} />% 안에서
         </label>
         <button className="btn" onClick={reset}>
           되돌리기
@@ -226,7 +225,7 @@ function StockModal({ data, id, onClose }: { data: ClassData; id: string | null;
           <span>
             {id ? '지금 시세' : '처음 시세'}({cls.currency})
           </span>
-          <input className="w-num" type="number" min={cls.minUnit} step={cls.minUnit} value={price} onChange={(e) => setPrice(Number(e.target.value))} />
+          <NumInput className="w-num" min={cls.minUnit} step={cls.minUnit} value={price} onChange={(e) => setPrice(Number(e.target.value))} />
         </label>
       </div>
       <label className="row" style={{ gap: '0.4em' }}>

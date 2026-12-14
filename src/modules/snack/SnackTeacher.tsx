@@ -17,7 +17,7 @@ import {
 import type { SnackRepo } from '../../data/moduleRepos';
 import type { WithId } from '../../data/store';
 import type { SnackChange, SnackConfig, SnackDay, SnackOrder, SnackOrderStatus } from '../../data/types';
-import { Modal, useAction, useToast } from '../../ui/components';
+import { Modal, NumInput, useAction, useToast } from '../../ui/components';
 import { Icon } from '../../ui/icons';
 import { describeChange, ORDER_STATUS_LABELS, SnackBoard, useSnack } from './SnackBoard';
 
@@ -140,7 +140,7 @@ function SettingsPanel({
               </option>
             ))}
           </select>
-          <input className="w-num" type="number" min={0} value={l.max} onChange={(e) => setL({ ...l, max: Number(e.target.value) })} />
+          <NumInput className="w-num" min={0} value={l.max} onChange={(e) => setL({ ...l, max: Number(e.target.value) })} />
           개까지
           <button className="btn sm" onClick={() => setF({ ...f, limits: [...f.limits, { ...l }] })}>
             ＋ 넣기
@@ -163,12 +163,12 @@ function SettingsPanel({
           {f.revenueTo === 'split' && (
             <label className="field">
               <span>나라 금고 몫(%)</span>
-              <input className="w-num" type="number" min={0} max={100} value={f.treasuryPercent} onChange={(e) => setF({ ...f, treasuryPercent: Number(e.target.value) })} />
+              <NumInput className="w-num" min={0} max={100} value={f.treasuryPercent} onChange={(e) => setF({ ...f, treasuryPercent: Number(e.target.value) })} />
             </label>
           )}
           <label className="field">
             <span>재고 부족 알림(개 이하)</span>
-            <input className="w-num" type="number" min={0} value={f.lowStock} onChange={(e) => setF({ ...f, lowStock: Number(e.target.value) })} />
+            <NumInput className="w-num" min={0} value={f.lowStock} onChange={(e) => setF({ ...f, lowStock: Number(e.target.value) })} />
           </label>
         </div>
         <div className="notice info small">
@@ -294,12 +294,12 @@ function ReceiveModal({ order, ctx, onClose, onDone }: { order: WithId<SnackOrde
       <div className="row">
         <label className="field">
           <span>들어온 수량</span>
-          <input className="w-num" type="number" min={1} value={qty} onChange={(e) => setQty(Number(e.target.value))} />
+          <NumInput className="w-num" min={1} value={qty} onChange={(e) => setQty(Number(e.target.value))} />
         </label>
         {itemId === 'new' && (
           <label className="field">
             <span>가격</span>
-            <input className="w-num" type="number" min={0} value={price} onChange={(e) => setPrice(Number(e.target.value))} />
+            <NumInput className="w-num" min={0} value={price} onChange={(e) => setPrice(Number(e.target.value))} />
           </label>
         )}
       </div>

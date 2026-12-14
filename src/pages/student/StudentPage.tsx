@@ -12,7 +12,7 @@ import { seatRent } from '../../domain/seats';
 import { DEFAULT_SEAT_MAP } from '../../data/moduleRepos';
 import { ModuleBody } from '../board/BoardPage';
 import { StudentExtras } from './StudentExtras';
-import { Loading, LockPad, Modal, useAction, useToast } from '../../ui/components';
+import { Loading, LockPad, Modal, NumInput, useAction, useToast } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
 import { Icon } from '../../ui/icons';
 import { LedgerList } from './LedgerList';
@@ -740,7 +740,7 @@ function MySavings({ data, slotNo, onDone }: { data: ClassData; slotNo: number; 
         <Modal title={`${pay.acc.product.name} ${pay.n}회차`} onClose={() => setPay(null)}>
           <label className="field">
             <span>넣을 금액({cls.currency})</span>
-            <input className="w-num" type="number" min={cls.minUnit} step={cls.minUnit} value={amount || ''} onChange={(e) => setAmount(Math.floor(Number(e.target.value)))} />
+            <NumInput className="w-num" min={cls.minUnit} step={cls.minUnit} value={amount || ''} onChange={(e) => setAmount(Math.floor(Number(e.target.value)))} />
           </label>
           <div className="row end">
             <button
