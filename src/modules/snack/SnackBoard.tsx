@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { actorLabel, slotLabel, type ClassData } from '../../app/classData';
 import { useDoc, useList, useRepo } from '../../app/session';
 import { formatKoreanDate, nowSeoulTime, todaySeoul } from '../../domain/dates';
-import { describeWindow, saleWindowAt, violatedLimit } from '../../domain/snack';
+import { describeWindow, saleWindowAt, vatOf, violatedLimit } from '../../domain/snack';
 import { DEFAULT_SNACK_CONFIG, SnackRepo } from '../../data/moduleRepos';
 import { AppError } from '../../data/repo';
 import type { WithId } from '../../data/store';
@@ -113,6 +113,15 @@ function SellTab({ data, actor, ctx }: { data: ClassData; actor: Actor; ctx: Ret
             <span style={{ fontSize: '0.6em' }}>{cls.currency}</span>
           </div>
         </div>
+        {cfg.vatOn && (
+          <div className="stat">
+            <div className="label">오늘 부가세({cfg.vatPercent}%)</div>
+            <div className="value">
+              {vatOf(day?.revenue ?? 0, cfg.vatPercent, cls.minUnit, cls.rounding)}
+              <span style={{ fontSize: '0.6em' }}>{cls.currency}</span>
+            </div>
+          </div>
+        )}
         <div className={`stat ${low.length ? 'arrears' : ''}`}>
           <div className="label">재고 부족</div>
           <div className="value">{low.length}개</div>

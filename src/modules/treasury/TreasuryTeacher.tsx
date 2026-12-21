@@ -34,7 +34,7 @@ export function TreasuryTeacher({ data }: { data: ClassData }) {
       <h1>💰 나라 금고</h1>
       <div className="stats">
         <div className="stat paid">
-          <div className="label">수입(세금·밀린 세금·연체료)</div>
+          <div className="label">수입(세금·밀린 세금·연체료·부가세 등)</div>
           <div className="value">
             <Money value={s?.income ?? 0} unit={cls.currency} />
           </div>

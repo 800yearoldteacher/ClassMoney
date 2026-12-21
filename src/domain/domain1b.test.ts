@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { datesBetween, nowSeoulTime } from './dates';
 import { generateLayout, numberSeats, occupantOf, seatRent, seatSalePrice, snap } from './seats';
-import { revenueSplit, saleWindowAt, violatedLimit } from './snack';
+import { revenueSplit, saleWindowAt, vatOf, violatedLimit } from './snack';
 
 describe('간식소 규칙', () => {
   const windows = [
@@ -29,6 +29,18 @@ describe('간식소 규칙', () => {
     // 판매 시간 제한은 판매 시간 구간이 없으면 따지지 않음
     expect(violatedLimit([{ period: 'window', scope: 'total', max: 0 }], none, 'a', null)).toBeNull();
     expect(violatedLimit([{ period: 'window', scope: 'total', max: 1 }], { day: {}, week: {}, window: { a: 1 } }, 'b', 0)).not.toBeNull();
+  });
+
+  it('부가가치세: 매출의 10%를 합계에서 한 번만 맞춤', () => {
+    expect(vatOf(100, 10, 1, 'half_up')).toBe(10);
+    expect(vatOf(30, 10, 1, 'half_up')).toBe(3);
+    expect(vatOf(30, 10, 5, 'half_up')).toBe(5); // 3 → 5
+    expect(vatOf(20, 10, 5, 'half_up')).toBe(0); // 2 → 0
+    expect(vatOf(20, 10, 5, 'up')).toBe(5);
+    expect(vatOf(90, 10, 5, 'down')).toBe(5); // 9 → 5
+    expect(vatOf(0, 10, 5, 'half_up')).toBe(0);
+    expect(vatOf(100, 0, 5, 'half_up')).toBe(0);
+    expect(vatOf(10, 100, 5, 'up')).toBe(10); // 매출보다 많아지지 않음
   });
 
   it('매출 나누기', () => {

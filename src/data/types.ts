@@ -171,6 +171,8 @@ export type LedgerType =
   | 'bank_payout'
   | 'bank_interest'
   | 'snack_sale'
+  /** 간식소 부가가치세(간식소 → 나라 금고) */
+  | 'snack_vat'
   | 'seat_sale'
   | 'rent'
   | 'rent_late_fee'
@@ -371,6 +373,10 @@ export interface SnackConfig {
   treasuryPercent: number;
   /** 이 개수 이하이면 재고 부족 알림 */
   lowStock: number;
+  /** 부가가치세 보이기·나라 금고에 넣기 */
+  vatOn: boolean;
+  /** 부가가치세율(%): 매출의 몇 %인지 */
+  vatPercent: number;
 }
 
 export interface SnackItem {
@@ -410,6 +416,8 @@ export interface SnackDay {
   buys: Record<string, Record<string, number>>;
   /** 판매 시간 구간 번호 → 학생 번호 → 품목 → 개수 */
   wbuys: Record<string, Record<string, Record<string, number>>>;
+  /** 이날 매출에서 나라 금고에 넣은 부가가치세(장부 기록 ID와 금액). 없으면 아직 안 넣음 */
+  vat?: { paid: number; entries: { id: string; amount: number }[] };
 }
 
 export type SnackItemFields = Pick<SnackItem, 'name' | 'icon' | 'price' | 'stock'>;

@@ -16,6 +16,7 @@ const TYPE_LABEL: Partial<Record<LedgerType, string>> = {
   bank_payout: '저축 찾음',
   bank_interest: '이자',
   snack_sale: '간식',
+  snack_vat: '간식소 부가세',
   seat_sale: '자리 삼',
   rent: '임대료',
   rent_late_fee: '임대료 연체료',

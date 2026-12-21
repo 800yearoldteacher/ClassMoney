@@ -88,3 +88,13 @@ export function revenueSplit(
   const treasury = Math.min(price, roundToUnit(percentOf(price, pct), minUnit, rounding));
   return { treasury, operator: price - treasury };
 }
+
+/**
+ * 간식소 부가가치세: 매출(판매 금액 합계)의 percent%.
+ * 하루 매출 합계에서 한 번만 최소 금액 단위·반올림 방식으로 맞춥니다(판매 한 건마다 맞추지 않음).
+ */
+export function vatOf(revenue: number, percent: number, minUnit: number, rounding: RoundingMode): number {
+  const pct = Math.min(100, Math.max(0, percent));
+  if (!(revenue > 0) || pct === 0) return 0;
+  return Math.min(revenue, roundToUnit(percentOf(revenue, pct), minUnit, rounding));
+}

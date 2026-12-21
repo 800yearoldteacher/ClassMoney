@@ -10,6 +10,7 @@ import {
   LIMIT_SCOPE_LABELS,
   REVENUE_LABELS,
   revenueSplit,
+  vatOf,
   type LimitPeriod,
   type LimitScope,
   type RevenueTo,
@@ -18,6 +19,7 @@ import type { SnackRepo } from '../../data/moduleRepos';
 import type { WithId } from '../../data/store';
 import type { SnackChange, SnackConfig, SnackDay, SnackOrder, SnackOrderStatus } from '../../data/types';
 import { Modal, NumInput, useAction, useToast } from '../../ui/components';
+import type { RoundingMode } from '../../domain/money';
 import { Icon } from '../../ui/icons';
 import { describeChange, ORDER_STATUS_LABELS, SnackBoard, useSnack } from './SnackBoard';
 
@@ -56,7 +58,7 @@ export function SnackTeacher({ data }: { data: ClassData }) {
       {tab === 'settings' && !ctx.loading && <SettingsPanel cfg={ctx.cfg} snack={ctx.snack} unit={data.cls!.currency} minUnit={data.cls!.minUnit} rounding={data.cls!.rounding} />}
       {tab === 'approve' && <ApprovePanel data={data} changes={pending.data} snack={ctx.snack} />}
       {tab === 'orders' && <OrdersPanel data={data} orders={orders.data} ctx={ctx} />}
-      {tab === 'history' && <HistoryPanel snack={ctx.snack} unit={data.cls!.currency} />}
+      {tab === 'history' && !ctx.loading && <HistoryPanel snack={ctx.snack} cfg={ctx.cfg} unit={data.cls!.currency} minUnit={data.cls!.minUnit} rounding={data.cls!.rounding} />}
     </div>
   );
 }
@@ -72,7 +74,7 @@ function SettingsPanel({
   snack: SnackRepo;
   unit: string;
   minUnit: number;
-  rounding: Parameters<typeof revenueSplit>[4];
+  rounding: RoundingMode;
 }) {
   const toast = useToast();
   const { busy, run } = useAction();
@@ -176,6 +178,34 @@ function SettingsPanel({
           {unit}
           {f.revenueTo === 'split' || f.revenueTo === 'operator' ? `, 간식소 학생 ${sample.operator}${unit}` : ''}. 실물 모드에서 간식소 학생 몫은 학생이 실물로 가지며 앱에는 매출로만 남습니다.
         </div>
+      </div>
+      <div className="panel">
+        <h2>🧾 부가가치세</h2>
+        <label className="row" style={{ gap: '0.4em' }}>
+          <input type="checkbox" checked={f.vatOn} onChange={(e) => setF({ ...f, vatOn: e.target.checked })} />
+          간식소 매출의 부가세를 따로 보여 주고, [매출 기록]에서 나라 금고에 넣기
+        </label>
+        {f.vatOn && (
+          <>
+            <div className="row" style={{ marginTop: '0.5em' }}>
+              <label className="field">
+                <span>부가세율(매출의 %)</span>
+                <NumInput className="w-num" min={0} max={100} value={f.vatPercent} onChange={(e) => setF({ ...f, vatPercent: Number(e.target.value) })} />
+              </label>
+            </div>
+            <div className="notice info small">
+              미리보기: 하루 매출이 100{unit}이면 부가세 <b>{vatOf(100, f.vatPercent, minUnit, rounding)}</b>
+              {unit}, 30{unit}이면 <b>{vatOf(30, f.vatPercent, minUnit, rounding)}</b>
+              {unit}. 하루 매출 합계에서 한 번만 최소 금액 단위({minUnit}
+              {unit})로 맞춥니다.
+            </div>
+            {f.revenueTo === 'treasury' && (
+              <div className="notice error small" style={{ marginTop: '0.5em' }}>
+                매출이 모두 나라 금고로 들어가는 설정이라, 부가세는 보여 주기만 하고 금고에 따로 넣지 않습니다(두 번 들어가지 않게).
+              </div>
+            )}
+          </>
+        )}
       </div>
       <div className="row end">
         <button
@@ -326,12 +356,14 @@ function ReceiveModal({ order, ctx, onClose, onDone }: { order: WithId<SnackOrde
   );
 }
 
-function HistoryPanel({ snack, unit }: { snack: SnackRepo; unit: string }) {
+function HistoryPanel({ snack, cfg, unit, minUnit, rounding }: { snack: SnackRepo; cfg: SnackConfig; unit: string; minUnit: number; rounding: RoundingMode }) {
   const toast = useToast();
+  const { busy, run } = useAction();
   const today = todaySeoul();
   const [from, setFrom] = useState(addDays(today, -13));
   const [to, setTo] = useState(today);
   const [days, setDays] = useState<SnackDay[] | null>(null);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     if (!isISODate(from) || !isISODate(to) || from > to) return;
     let alive = true;
@@ -343,9 +375,23 @@ function HistoryPanel({ snack, unit }: { snack: SnackRepo; unit: string }) {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [snack, from, to]);
-  const total = (days ?? []).reduce((s, d) => s + d.revenue, 0);
-  const count = (days ?? []).reduce((s, d) => s + d.count, 0);
+  }, [snack, from, to, reload]);
+  const list = days ?? [];
+  const total = list.reduce((s, d) => s + d.revenue, 0);
+  const count = list.reduce((s, d) => s + d.count, 0);
+  const vatOn = cfg.vatOn;
+  const canPay = vatOn && cfg.revenueTo !== 'treasury';
+  const vatDue = (d: SnackDay) => vatOf(d.revenue, cfg.vatPercent, minUnit, rounding);
+  const vatTotal = list.reduce((s, d) => s + vatDue(d), 0);
+  const vatPaid = list.reduce((s, d) => s + (d.vat?.paid ?? 0), 0);
+  const unpaid = list.filter((d) => vatDue(d) - (d.vat?.paid ?? 0) > 0);
+  const vatLeft = unpaid.reduce((s, d) => s + vatDue(d) - (d.vat?.paid ?? 0), 0);
+  const pay = (dates: string[], label: string) =>
+    run(async () => {
+      const n = await snack.payVat(dates, cfg, 'teacher');
+      toast.done(`${label} 부가세 ${n}${unit}를 나라 금고에 넣었습니다.`);
+      setReload((x) => x + 1);
+    });
   return (
     <div className="panel">
       <h2>매출 기록</h2>
@@ -363,23 +409,112 @@ function HistoryPanel({ snack, unit }: { snack: SnackRepo; unit: string }) {
           {unit}
         </span>
       </div>
+      {vatOn && (
+        <div className="stats" style={{ margin: '0.8em 0' }}>
+          <div className="stat">
+            <div className="label">부가세({cfg.vatPercent}%)</div>
+            <div className="value">
+              {vatTotal}
+              <span style={{ fontSize: '0.6em' }}>{unit}</span>
+            </div>
+          </div>
+          {canPay && (
+            <>
+              <div className="stat paid">
+                <div className="label">나라 금고에 넣음</div>
+                <div className="value">
+                  {vatPaid}
+                  <span style={{ fontSize: '0.6em' }}>{unit}</span>
+                </div>
+              </div>
+              <div className={`stat ${vatLeft ? 'arrears' : ''}`}>
+                <div className="label">아직 안 넣음</div>
+                <div className="value">
+                  {vatLeft}
+                  <span style={{ fontSize: '0.6em' }}>{unit}</span>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {canPay && vatLeft > 0 && (
+        <div className="row end" style={{ marginBottom: '0.6em' }}>
+          <button
+            className="btn primary"
+            disabled={busy}
+            onClick={() => {
+              if (!confirm(`이 기간에 아직 안 넣은 부가세 ${vatLeft}${unit}(${unpaid.length}일)를 나라 금고 수입으로 기록합니다.`)) return;
+              void pay(
+                unpaid.map((d) => d.date),
+                '이 기간',
+              );
+            }}
+          >
+            안 넣은 부가세 모두 나라 금고에 넣기({vatLeft}
+            {unit})
+          </button>
+        </div>
+      )}
       <div className="table-wrap">
-        <table>
+        <table className="grid">
           <thead>
             <tr>
               <th>날짜</th>
-              <th>판매 개수</th>
-              <th>매출</th>
+              <th className="r">판매 개수</th>
+              <th className="r">매출</th>
+              {vatOn && <th className="r">부가세</th>}
+              {canPay && <th>나라 금고</th>}
             </tr>
           </thead>
           <tbody>
-            {(days ?? []).map((d) => (
-              <tr key={d.date}>
-                <td>{formatKoreanDate(d.date)}</td>
-                <td className="num">{d.count}</td>
-                <td className="num">{d.revenue}</td>
-              </tr>
-            ))}
+            {list.map((d) => {
+              const due = vatDue(d);
+              const paid = d.vat?.paid ?? 0;
+              return (
+                <tr key={d.date}>
+                  <td>{formatKoreanDate(d.date)}</td>
+                  <td className="r num">{d.count}</td>
+                  <td className="r num">{d.revenue}</td>
+                  {vatOn && <td className="r num">{due}</td>}
+                  {canPay && (
+                    <td>
+                      <div className="row" style={{ gap: '0.4em' }}>
+                        {paid > 0 && (
+                          <span className="badge paid">
+                            {paid}
+                            {unit} 넣음
+                          </span>
+                        )}
+                        {due > paid && (
+                          <button className="btn sm" disabled={busy} onClick={() => void pay([d.date], formatKoreanDate(d.date, false))}>
+                            {due - paid}
+                            {unit} 넣기
+                          </button>
+                        )}
+                        {paid > due && <span className="small muted">판매 취소로 부가세가 줄었습니다. 취소 후 다시 넣어 주세요.</span>}
+                        {paid > 0 && (
+                          <button
+                            className="btn sm danger"
+                            disabled={busy}
+                            onClick={() => {
+                              if (!confirm(`${formatKoreanDate(d.date, false)}에 넣은 부가세 ${paid}${unit}를 취소합니다. 장부에는 취소 기록이 남습니다.`)) return;
+                              void run(async () => {
+                                await snack.cancelVat(d.date, 'teacher');
+                                toast.done('부가세 기록을 취소했습니다.');
+                                setReload((x) => x + 1);
+                              });
+                            }}
+                          >
+                            취소
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

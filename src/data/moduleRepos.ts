@@ -3,7 +3,7 @@
 import { datesBetween, maxDate, todaySeoul, weekRange, type ISODate } from '../domain/dates';
 import { lateFeeTotal } from '../domain/interest';
 import { seatRent, seatSalePrice } from '../domain/seats';
-import { describeLimit, revenueSplit, violatedLimit, type BuyCounts } from '../domain/snack';
+import { describeLimit, revenueSplit, vatOf, violatedLimit, type BuyCounts } from '../domain/snack';
 import { AppError, type ClassRepo } from './repo';
 import { DELETE_FIELD, type WithId } from './store';
 import type {
@@ -68,7 +68,7 @@ export class WorklogRepo {
 
 // ── 간식소 ──────────────────────────────────────────────
 
-export const DEFAULT_SNACK_CONFIG: SnackConfig = { windows: [], limits: [], revenueTo: 'record', treasuryPercent: 50, lowStock: 2 };
+export const DEFAULT_SNACK_CONFIG: SnackConfig = { windows: [], limits: [], revenueTo: 'record', treasuryPercent: 50, lowStock: 2, vatOn: false, vatPercent: 10 };
 
 function emptyDay(date: ISODate): SnackDay {
   return { date, count: 0, revenue: 0, buys: {}, wbuys: {} };
@@ -268,6 +268,61 @@ export class SnackRepo {
       void _drop;
       tx.set(this.dayPath(sale.date), plain);
       tx.update(this.repo.path('snackSales', saleId), { cancelledAt: nowISO(), cancelledBy: by });
+    });
+  }
+
+  /**
+   * 부가가치세를 나라 금고에 넣기: 날짜마다 (그날 매출의 부가세 − 이미 넣은 부가세)가 0보다 크면 그만큼 넣습니다.
+   * 같은 날을 여러 번 눌러도 모자란 만큼만 더 넣으므로 두 번 들어가지 않습니다. 넣은 합계를 돌려줍니다.
+   */
+  async payVat(dates: ISODate[], cfg: SnackConfig, by: Actor): Promise<number> {
+    if (cfg.revenueTo === 'treasury') throw new AppError('매출이 모두 나라 금고로 들어가므로 부가세를 따로 넣지 않습니다.');
+    const cls = await this.repo.getClass();
+    if (!cls) throw new AppError('학급 정보가 없습니다.');
+    let total = 0;
+    await this.repo.store.transaction(async (tx) => {
+      total = 0;
+      const unique = [...new Set(dates)];
+      const days = await Promise.all(unique.map((d) => tx.get<SnackDay>(this.dayPath(d))));
+      const treasury = await this.repo.readTreasury(tx);
+      unique.forEach((date, i) => {
+        const day = days[i];
+        if (!day) return;
+        const paid = day.vat?.paid ?? 0;
+        const diff = vatOf(day.revenue, cfg.vatPercent, cls.minUnit, cls.rounding) - paid;
+        if (diff <= 0) return;
+        const id = this.repo.ledgerWrite(tx, {
+          type: 'snack_vat',
+          amount: diff,
+          from: 'snack',
+          to: 'treasury',
+          bucket: 'treasury',
+          refType: 'snackDay',
+          refId: date,
+          memo: `간식소 부가세(${date.slice(5).replace('-', '/')} 매출 ${day.revenue})`,
+          date,
+          createdBy: by,
+        });
+        tx.update(this.dayPath(date), { vat: { paid: paid + diff, entries: [...(day.vat?.entries ?? []), { id, amount: diff }] } });
+        total += diff;
+      });
+      if (total > 0) this.repo.writeTreasury(tx, treasury, total, 0);
+    });
+    if (total === 0) throw new AppError('나라 금고에 더 넣을 부가세가 없습니다.');
+    return total;
+  }
+
+  /** 그날 넣은 부가세를 모두 취소합니다(장부에는 취소 기록). 판매 취소로 매출이 줄었을 때 취소 후 다시 넣습니다. */
+  async cancelVat(date: ISODate, by: Actor) {
+    await this.repo.store.transaction(async (tx) => {
+      const day = await tx.get<SnackDay>(this.dayPath(date));
+      if (!day?.vat?.entries.length) throw new AppError('이날 넣은 부가세가 없습니다.');
+      const treasury = await this.repo.readTreasury(tx);
+      for (const e of day.vat.entries) {
+        this.repo.reversalWrite(tx, { id: e.id, amount: e.amount, from: 'snack', to: 'treasury', bucket: 'treasury' }, by, `간식소 부가세 취소(${date.slice(5).replace('-', '/')})`);
+      }
+      this.repo.writeTreasury(tx, treasury, -day.vat.paid, 0);
+      tx.update(this.dayPath(date), { vat: { paid: 0, entries: [] } });
     });
   }
 

@@ -87,6 +87,33 @@ describe('간식소', () => {
     expect((await treasuryOf(repo)).income).toBe(0);
   });
 
+  it('부가가치세: 모자란 만큼만 나라 금고에 넣고, 판매가 이어져도 기록은 남고, 취소하면 되돌림', async () => {
+    const { repo, store } = await setup(); // 최소 금액 단위 5, 반올림
+    const s = new SnackRepo(repo);
+    const a = await s.addItem({ name: '젤리', icon: '🍬', price: 50, stock: 10 }, 'teacher', 0);
+    const cfg = { ...DEFAULT_SNACK_CONFIG, vatOn: true, vatPercent: 10 };
+    await s.sell(a, 1, cfg, 'teacher', { date: '2026-12-14', windowIndex: null });
+    await s.sell(a, 2, cfg, 'teacher', { date: '2026-12-14', windowIndex: null }); // 매출 100 → 부가세 10
+    await s.sell(a, 3, cfg, 'teacher', { date: '2026-12-15', windowIndex: null }); // 매출 50 → 5
+    expect(await s.payVat(['2026-12-14', '2026-12-15', '2026-12-16'], cfg, 'teacher')).toBe(15);
+    expect((await treasuryOf(repo)).income).toBe(15);
+    await expect(s.payVat(['2026-12-14', '2026-12-15'], cfg, 'teacher')).rejects.toThrow('더 넣을');
+    // 넣은 뒤에 더 팔면 그 차이만 넣음, 판매 기록이 부가세 기록을 지우지 않음
+    await s.sell(a, 4, cfg, 'teacher', { date: '2026-12-14', windowIndex: null }); // 매출 150 → 15
+    expect((await store.get<SnackDay>(s.dayPath('2026-12-14')))!.vat?.paid).toBe(10);
+    expect(await s.payVat(['2026-12-14'], cfg, 'teacher')).toBe(5);
+    expect((await treasuryOf(repo)).income).toBe(20);
+    const vats = (await store.list<LedgerEntry>(repo.path('ledger'))).filter((e) => e.type === 'snack_vat');
+    expect(vats.map((e) => e.amount).sort()).toEqual([10, 5, 5].sort());
+    // 취소: 그날 넣은 부가세를 모두 되돌림
+    await s.cancelVat('2026-12-14', 'teacher');
+    expect((await treasuryOf(repo)).income).toBe(5);
+    expect((await store.get<SnackDay>(s.dayPath('2026-12-14')))!.vat?.paid).toBe(0);
+    await expect(s.cancelVat('2026-12-14', 'teacher')).rejects.toThrow('없습니다');
+    // 매출이 모두 금고로 가는 설정이면 따로 넣지 않음
+    await expect(s.payVat(['2026-12-14'], { ...cfg, revenueTo: 'treasury' }, 'teacher')).rejects.toThrow('따로');
+  });
+
   it('바꾸기 요청 승인: 그사이 팔린 재고는 살림', async () => {
     const { repo, store } = await setup();
     const s = new SnackRepo(repo);

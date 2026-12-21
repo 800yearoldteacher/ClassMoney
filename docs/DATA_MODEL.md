@@ -189,13 +189,14 @@ classes/{classId}/worklog/{YYYY-MM-DD}           // 업무 체크: 하루에 문
 
 classes/{classId}/config/snack                   // 간식소 설정(교사만)
   windows[{weekday, start, end}], limits[{period("day"|"week"|"window"), scope("total"|"perItem"), max}],
-  revenueTo("treasury"|"operator"|"split"|"record"), treasuryPercent, lowStock
+  revenueTo("treasury"|"operator"|"split"|"record"), treasuryPercent, lowStock, vatOn, vatPercent
 classes/{classId}/snackItems/{id}                // 학급 기기는 새로 등록 + 재고(stock)만 바꿈
   name, icon, price, stock, active, order, createdBy, createdAt, updatedAt
 classes/{classId}/snackSales/{id}                // 판매 기록(취소는 cancelledAt 표시, 금고 몫은 장부에 취소 기록)
   itemId, itemName, icon, price, buyer, date, windowIndex, by, at, treasuryAmount, ledgerId, cancelledAt, cancelledBy
 classes/{classId}/snackDays/{YYYY-MM-DD}         // 하루 판매 요약(구매 제한 확인·판매 판 숫자, 구독 1개)
-  date, count, revenue, buys{slot:{itemId:n}}, wbuys{windowIndex:{slot:{itemId:n}}}
+  date, count, revenue, buys{slot:{itemId:n}}, wbuys{windowIndex:{slot:{itemId:n}}},
+  vat{ paid, entries[{id(장부 ID), amount}] }        // 나라 금고에 넣은 부가세(없으면 아직 안 넣음)
 classes/{classId}/snackChanges/{id}              // 이미 등록한 물건 바꾸기 → 교사 승인 대기함
   itemId, itemName, before{name,icon,price,stock}, after{...}, by, at, status("pending"|"approved"|"rejected"), decidedAt
 classes/{classId}/snackOrders/{id}               // 간식 요청
@@ -216,6 +217,7 @@ classes/{classId}/schedules/rent-main            // 임대료 주기(= 임대 �
 ```
 
 - **간식소 판매**: 재고 −1, 하루 요약 갱신, 매출 설정이 나라 금고(또는 비율)면 `snack_sale` 장부 기록(학생 → 나라 금고). 구매 제한은 하루 요약 문서(주 단위면 그 주의 요약 문서들)로 확인합니다. 선생님은 판매 시간·구매 제한을 넘겨 팔 수 있습니다.
+- **간식소 부가세**: 하루 부가세 = `vatOf(그날 revenue, vatPercent)`(합계에서 한 번만 최소 단위로 맞춤). 교사가 넣으면 `(부가세 − vat.paid)`가 0보다 클 때만 `snack_vat` 장부 기록(`snack` → 나라 금고, refType `snackDay`, refId 날짜)을 남기고 `vat`에 더합니다(여러 번 눌러도 두 번 들어가지 않음). 취소는 그날 `vat.entries`를 모두 취소 기록으로 되돌립니다. `revenueTo=treasury`이면 넣지 않습니다.
 - **바꾸기 승인**: 승인할 때 `after.stock − before.stock`만큼만 재고를 더하고 빼서, 그사이 판매로 줄어든 재고를 살립니다.
 - **임대료 회차**: `rent-{scheduleId}-{날짜}`. 나라 소유 자리(`owner=null`)에 세입자가 있으면 그 학생 항목(여러 자리면 합계). 새 회차가 생기면 지난 회차의 '안 냄'은 '못 냄'이 되고, 임대료 관리(밀린 임대료)에서 나중에 받습니다. 체납 문서(`arrears`)를 만들지 않으므로 **월급에서 떼지 않습니다**. 연체료를 켜면 늦게 받을 때 연체료(`rent_late_fee`)를 함께 기록합니다.
 - **임대료 장부 칸**: '나라 금고 포함'이면 `treasury`(금고 수입), 아니면 `rent`(따로 모음, `summaries/rent`). 항목마다 `bucket`을 남겨, 설정을 바꿔도 취소는 원래 칸에서 합니다.
