@@ -1,12 +1,12 @@
 // 은행 판(학급용·교사용 공용): 계좌 개설, 적금 납입 기록, 만기 알림·지급, 중도 해지
 import { useMemo, useState } from 'react';
 import { slotLabel, type ClassData } from '../../app/classData';
-import { useList, useRepo } from '../../app/session';
+import { useDoc, useList, useRepo } from '../../app/session';
 import { formatKoreanDate, todaySeoul, weekRange } from '../../domain/dates';
-import { installmentState } from '../../domain/savings';
+import { accountCycleUnitLabel, cycleTermLabel, cycleUnitLabel, effectiveBankCycle, installmentState } from '../../domain/savings';
 import { ClassRepo } from '../../data/repo';
 import type { WithId } from '../../data/store';
-import type { Actor, BankAccount, BankProduct, Installment } from '../../data/types';
+import type { Actor, BankAccount, BankConfig, BankProduct, Installment } from '../../data/types';
 import { AmountPicker } from '../../ui/AmountPicker';
 import { Modal, Money, useAction, useToast } from '../../ui/components';
 import { feedback } from '../../ui/feedback';
@@ -133,7 +133,7 @@ function AccountCard({ acc, data, actor, showOwner }: { acc: WithId<BankAccount>
             {acc.product.name}
           </div>
           <div className="small muted">
-            {acc.product.kind === 'deposit' ? '예금' : '적금'} · {formatKoreanDate(acc.startDate)} 가입 · 만기 {formatKoreanDate(acc.maturityDate)} · {acc.product.periodUnit === 'week' ? '주' : acc.product.periodUnit === 'day' ? '일' : '월'}마다{' '}
+            {acc.product.kind === 'deposit' ? '예금' : '적금'} · {formatKoreanDate(acc.startDate)} 가입 · 만기 {formatKoreanDate(acc.maturityDate)} · {accountCycleUnitLabel(acc.product)}마다{' '}
             {acc.product.ratePercent}% {acc.product.compounding === 'compound' ? '복리' : '단리'}
           </div>
         </div>
@@ -295,6 +295,7 @@ function OpenTab({ data, products, actor, onDone }: { data: ClassData; products:
   const [slotNo, setSlotNo] = useState<number | null>(null);
   const [product, setProduct] = useState<WithId<BankProduct> | null>(null);
   const [amount, setAmount] = useState(0);
+  const bankCfg = useDoc<BankConfig>(repo.path('config', 'bank'));
   if (products.length === 0) return <div className="panel muted">선생님이 아직 은행 상품을 만들지 않았습니다(교사용 → 은행).</div>;
   if (slotNo === null) {
     return (
@@ -335,8 +336,9 @@ function OpenTab({ data, products, actor, onDone }: { data: ClassData; products:
               <span className="icon"><Icon value={p.icon} /></span>
               {p.name}
               <span className="sub">
-                {p.kind === 'deposit' ? '예금' : '적금'} · {p.termPeriods}
-                {p.periodUnit === 'week' ? '주' : p.periodUnit === 'day' ? '일' : '달'} · {p.ratePercent}%
+                {p.kind === 'deposit' ? '예금' : '적금'} ·{' '}
+                {p.kind === 'deposit' ? cycleTermLabel(effectiveBankCycle(bankCfg.data, p), p.termPeriods) : `${p.termPeriods}회`} ·{' '}
+                {cycleUnitLabel(effectiveBankCycle(bankCfg.data, p))}마다 {p.ratePercent}%
               </span>
             </button>
           ))}

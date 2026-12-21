@@ -3,7 +3,7 @@ import type { DateRange, ISODate, PeriodUnit } from '../domain/dates';
 import type { Compounding, InterestPolicy, LateFeeRoundingScope } from '../domain/interest';
 import type { RoundingMode } from '../domain/money';
 import type { TaxMethod } from '../domain/payroll';
-import type { InstallmentDayMode } from '../domain/savings';
+import type { BankCycle, InstallmentDayMode } from '../domain/savings';
 import type { PriceMode, TeacherDeskSide } from '../domain/seats';
 import type { PurchaseLimit, RevenueTo, SaleWindow } from '../domain/snack';
 import type { ScheduleRule } from '../domain/schedule';
@@ -234,11 +234,16 @@ export interface BankSummary {
   updatedAt: string;
 }
 
+/** config/bank: 은행 공통 주기(예금·적금 모든 상품이 함께 씀). 없으면 상품마다 예전 설정(periodUnit, installmentDayMode)으로 계산 */
+export type BankConfig = BankCycle;
+
 export interface BankProduct {
   kind: 'deposit' | 'savings';
   name: string;
   icon: string;
+  /** 기간 = 은행 주기 몇 번(적금은 회차 수) */
   termPeriods: number;
+  /** (예전 설정) 은행 주기를 저장하기 전에만 씀 */
   periodUnit: PeriodUnit;
   ratePercent: number;
   compounding: Compounding;
@@ -248,6 +253,7 @@ export interface BankProduct {
   /** 적금 1회 금액: 고정이면 min=max */
   installmentMin: number | null;
   installmentMax: number | null;
+  /** (예전 설정) 은행 주기를 저장하기 전에만 씀 */
   installmentDayMode: InstallmentDayMode;
   installmentWeekday: number | null;
   active: boolean;
@@ -270,7 +276,10 @@ export interface BankAccount {
   slotNo: number;
   productId: string;
   /** 가입 당시 상품 조건(상품을 나중에 바꿔도 계좌 조건은 그대로) */
-  product: Pick<BankProduct, 'kind' | 'name' | 'icon' | 'termPeriods' | 'periodUnit' | 'ratePercent' | 'compounding'>;
+  product: Pick<BankProduct, 'kind' | 'name' | 'icon' | 'termPeriods' | 'periodUnit' | 'ratePercent' | 'compounding'> & {
+    /** 가입 당시 은행 주기(이 기능 전에 만든 계좌에는 없음 → periodUnit으로 표시) */
+    cycle?: BankCycle;
+  };
   openedBy: Actor;
   openedAt: string;
   startDate: ISODate;

@@ -18,7 +18,7 @@ import {
 } from './interest';
 import { roundToUnit } from './money';
 import { chooseArrearsDeduction, computeTax } from './payroll';
-import { installmentDates, installmentState, savingsMaturityDate } from './savings';
+import { depositMaturityDate, effectiveBankCycle, installmentDates, installmentState, normalizeBankCycle, savingsMaturityDate } from './savings';
 import { occurrences, roundId } from './schedule';
 
 describe('반올림', () => {
@@ -196,13 +196,69 @@ describe('월급날 체납 차감', () => {
 });
 
 describe('적금 날짜', () => {
-  it('같은 요일', () => {
-    const d = installmentDates('2026-12-10', 3, 'sameWeekday');
+  const weekly = normalizeBankCycle({ kind: 'weekly' });
+  it('매주 · 같은 요일', () => {
+    const d = installmentDates('2026-12-10', 3, weekly);
     expect(d).toEqual(['2026-12-10', '2026-12-17', '2026-12-24']);
-    expect(savingsMaturityDate(d)).toBe('2026-12-31');
+    expect(savingsMaturityDate('2026-12-10', 3, weekly)).toBe('2026-12-31');
   });
-  it('정한 요일(1회차는 가입일)', () => {
-    expect(installmentDates('2026-12-10', 3, 'fixedWeekday', 1)).toEqual(['2026-12-10', '2026-12-14', '2026-12-21']);
+  it('매주 · 정한 요일(1회차는 가입일)', () => {
+    const c = normalizeBankCycle({ kind: 'weekly', dayMode: 'fixed', weekday: 1 });
+    expect(installmentDates('2026-12-10', 3, c)).toEqual(['2026-12-10', '2026-12-14', '2026-12-21']);
+    expect(savingsMaturityDate('2026-12-10', 3, c)).toBe('2026-12-28');
+  });
+  it('격주', () => {
+    const c = normalizeBankCycle({ kind: 'biweekly' });
+    expect(installmentDates('2026-12-10', 3, c)).toEqual(['2026-12-10', '2026-12-24', '2027-01-07']);
+    expect(savingsMaturityDate('2026-12-10', 3, c)).toBe('2027-01-21');
+    // 정한 요일: 다음 그 요일의 한 주 뒤부터 2주마다
+    const f = normalizeBankCycle({ kind: 'biweekly', dayMode: 'fixed', weekday: 1 });
+    expect(installmentDates('2026-12-10', 3, f)).toEqual(['2026-12-10', '2026-12-21', '2027-01-04']);
+  });
+  it('매일(토·일 건너뛰기)', () => {
+    const c = normalizeBankCycle({ kind: 'daily', weekdaysOnly: true });
+    // 12/11(금) 가입 → 12/14(월), 12/15(화)
+    expect(installmentDates('2026-12-11', 3, c)).toEqual(['2026-12-11', '2026-12-14', '2026-12-15']);
+    expect(savingsMaturityDate('2026-12-11', 3, c)).toBe('2026-12-16');
+    const all = normalizeBankCycle({ kind: 'daily', weekdaysOnly: false });
+    expect(installmentDates('2026-12-11', 3, all)).toEqual(['2026-12-11', '2026-12-12', '2026-12-13']);
+  });
+  it('매월 · 가입한 날짜(짧은 달은 마지막 날)', () => {
+    const c = normalizeBankCycle({ kind: 'monthly' });
+    expect(installmentDates('2027-01-31', 3, c)).toEqual(['2027-01-31', '2027-02-28', '2027-03-31']);
+  });
+  it('매월 · 정한 날짜', () => {
+    const c = normalizeBankCycle({ kind: 'monthly', dayMode: 'fixed', dayOfMonth: 15 });
+    expect(installmentDates('2026-12-10', 3, c)).toEqual(['2026-12-10', '2026-12-15', '2027-01-15']);
+    expect(installmentDates('2026-12-15', 2, c)).toEqual(['2026-12-15', '2027-01-15']);
+    const end = normalizeBankCycle({ kind: 'monthly', dayMode: 'fixed', dayOfMonth: 31 });
+    expect(installmentDates('2027-01-31', 3, end)).toEqual(['2027-01-31', '2027-02-28', '2027-03-31']);
+  });
+  it('N일마다', () => {
+    const c = normalizeBankCycle({ kind: 'everyNDays', everyN: 3 });
+    expect(installmentDates('2026-12-10', 3, c)).toEqual(['2026-12-10', '2026-12-13', '2026-12-16']);
+    expect(savingsMaturityDate('2026-12-10', 3, c)).toBe('2026-12-19');
+  });
+  it('예금 만기도 같은 주기를 따름', () => {
+    expect(depositMaturityDate('2026-12-10', 4, weekly)).toBe('2027-01-07');
+    expect(depositMaturityDate('2026-12-10', 2, normalizeBankCycle({ kind: 'biweekly' }))).toBe('2027-01-07');
+    expect(depositMaturityDate('2026-12-10', 2, normalizeBankCycle({ kind: 'monthly' }))).toBe('2027-02-10');
+    // 같은 날 가입한 같은 회차 수의 적금과 만기가 같음
+    const c = normalizeBankCycle({ kind: 'everyNDays', everyN: 5 });
+    expect(depositMaturityDate('2026-12-10', 3, c)).toBe(savingsMaturityDate('2026-12-10', 3, c));
+  });
+  it('은행 주기를 저장하기 전: 예전 상품 설정 그대로', () => {
+    expect(effectiveBankCycle(null, { kind: 'savings', periodUnit: 'week', installmentDayMode: 'fixedWeekday', installmentWeekday: 3 })).toMatchObject({
+      kind: 'weekly',
+      dayMode: 'fixed',
+      weekday: 3,
+    });
+    const legacyMonth = effectiveBankCycle(null, { kind: 'deposit', periodUnit: 'month' });
+    expect(depositMaturityDate('2027-01-31', 1, legacyMonth)).toBe('2027-02-28');
+    const legacyDay = effectiveBankCycle(null, { kind: 'deposit', periodUnit: 'day' });
+    expect(depositMaturityDate('2026-12-11', 3, legacyDay)).toBe('2026-12-14');
+    // 저장한 주기가 있으면 그것을 씀
+    expect(effectiveBankCycle({ kind: 'biweekly' } as never, { kind: 'deposit', periodUnit: 'month' }).kind).toBe('biweekly');
   });
   it('회차 상태', () => {
     const d = ['2026-12-10', '2026-12-17'];

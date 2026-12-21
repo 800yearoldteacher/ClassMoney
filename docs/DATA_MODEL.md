@@ -74,13 +74,19 @@ classes/{classId}/treasury/summary               // 요약 문서(실시간 구�
 classes/{classId}/summaries/bank                 // 발행된 이자 합계
   issuedInterest, updatedAt
 
+classes/{classId}/config/bank                    // 은행 공통 주기(교사만). 예금·적금 모든 상품이 함께 씀
+  kind("daily"|"weekly"|"biweekly"|"monthly"|"everyNDays"), dayMode("joinDay"|"fixed"),
+  weekday(0~6, 매주·격주+fixed), dayOfMonth(1~31, 매월+fixed), everyN(N일마다), weekdaysOnly(매일: 토·일 건너뛰기)
+  // 문서가 없으면 상품의 예전 설정(periodUnit, installmentDayMode/installmentWeekday)으로 계산
+
 classes/{classId}/bankProducts/{productId}
-  kind("deposit"|"savings"), name, icon, termPeriods, periodUnit("day"|"week"|"month"),
-  ratePercent, compounding, minAmount?, maxAmount?(예금), installmentMin?, installmentMax?(적금, 같으면 고정),
-  installmentDayMode("sameWeekday"|"fixedWeekday"), installmentWeekday?, active, order
+  kind("deposit"|"savings"), name, icon, termPeriods(은행 주기 몇 번 = 적금 회차 수),
+  periodUnit("day"|"week"|"month", 예전 설정), ratePercent(은행 주기마다), compounding,
+  minAmount?, maxAmount?(예금), installmentMin?, installmentMax?(적금, 같으면 고정),
+  installmentDayMode("sameWeekday"|"fixedWeekday"), installmentWeekday?(예전 설정), active, order
 
 classes/{classId}/bankAccounts/{accountId}
-  slotNo, productId, product{가입 당시 조건 복사}, openedBy, openedAt, startDate, maturityDate,
+  slotNo, productId, product{가입 당시 조건 복사 + cycle(가입 당시 은행 주기)}, openedBy, openedAt, startDate, maturityDate,
   principal(예금), installments[{n, dueDate, paid, amount, paidAt, by, ledgerId}](적금),
   depositLedgerId?, status("open"|"paidOut"|"closedEarly"|"cancelled"),
   payout?{principal, interest, at, by, early, ledgerIds[]}     // autopay는 3단계(디지털 모드)에서 추가
@@ -149,6 +155,7 @@ roundToUnit(x, minUnit, mode):
 | 기간당 정액 | amount × p |
 | 한 번만 정액 | amount (p ≥ 1이면) |
 
+- **예·적금의 한 기간 = 은행 주기 한 번**(config/bank). 날짜 계산은 `src/domain/savings.ts`의 `cycleDates`입니다.
 - **예금 이자**: 원금 P, 기간 p = termPeriods
 - **적금 이자**(단리 기준): 회차 k(1..n)에 낸 금액 a_k는 남은 기간 (n − k + 1) 동안 이자가 붙습니다.
   `이자 = Σ (낸 회차만) a_k × r × (n − k + 1)`. 미납 회차는 합계에서 빠집니다.

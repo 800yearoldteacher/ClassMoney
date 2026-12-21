@@ -188,4 +188,37 @@ describe('학급 저장소(브라우저 저장소 어댑터)', () => {
     acc = (await store.get<BankAccount>(repo.path('bankAccounts', id)))!;
     expect(acc.status).toBe('open');
   });
+  it('은행 공통 주기(격주): 적금 회차·만기와 예금 만기가 함께 바뀜', async () => {
+    const { repo, store } = await setup();
+    const base = {
+      icon: '🐿️',
+      termPeriods: 3,
+      periodUnit: 'week' as const,
+      ratePercent: 10,
+      compounding: 'simple' as const,
+      installmentDayMode: 'sameWeekday' as const,
+      installmentWeekday: null,
+      active: true,
+      order: 0,
+    };
+    await repo.saveProduct('sv', { ...base, kind: 'savings', name: '적금', minAmount: null, maxAmount: null, installmentMin: 10, installmentMax: 50 });
+    await repo.saveProduct('dp', { ...base, kind: 'deposit', name: '예금', minAmount: 10, maxAmount: null, installmentMin: null, installmentMax: null });
+    await repo.saveBankConfig({ kind: 'biweekly', dayMode: 'joinDay', weekday: 1, dayOfMonth: 1, everyN: 1, weekdaysOnly: true });
+    await expect(repo.saveBankConfig({ kind: 'everyNDays', dayMode: 'joinDay', weekday: 1, dayOfMonth: 1, everyN: 0, weekdaysOnly: true })).rejects.toThrow();
+    const sv = (await store.get<import('./types').BankProduct>(repo.path('bankProducts', 'sv')))!;
+    const dp = (await store.get<import('./types').BankProduct>(repo.path('bankProducts', 'dp')))!;
+    const sid = await repo.openAccount(1, sv, 50, 'teacher', '2026-12-10');
+    const did = await repo.openAccount(2, dp, 100, 'teacher', '2026-12-10');
+    const sacc = (await store.get<BankAccount>(repo.path('bankAccounts', sid)))!;
+    const dacc = (await store.get<BankAccount>(repo.path('bankAccounts', did)))!;
+    expect(sacc.installments.map((i) => i.dueDate)).toEqual(['2026-12-10', '2026-12-24', '2027-01-07']);
+    expect(sacc.maturityDate).toBe('2027-01-21');
+    expect(sacc.product.cycle?.kind).toBe('biweekly');
+    // 2회차는 다음 회차 날(1/7) 전까지 넣을 수 있음
+    await repo.recordInstallment(sid, 2, 50, 'teacher', '2027-01-06');
+    expect(dacc.maturityDate).toBe('2027-01-21');
+    const cls = (await store.get<ClassDoc>(repo.classPath))!;
+    // 예금: 100 × 10% × 3주기 = 30 (주기마다 이율)
+    expect(ClassRepo.payoutPreview(dacc, cls, '2027-01-21').interest).toBe(30);
+  });
 });

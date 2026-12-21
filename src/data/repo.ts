@@ -3,7 +3,7 @@ import type { UsageLimit } from './usage';
 import { addDays, maxDate, todaySeoul, type ISODate } from '../domain/dates';
 import { depositInterest, savingsInterest } from '../domain/interest';
 import { computeTax } from '../domain/payroll';
-import { depositMaturityDate, installmentDates, installmentState, savingsMaturityDate } from '../domain/savings';
+import { depositMaturityDate, effectiveBankCycle, installmentDates, installmentState, normalizeBankCycle, savingsMaturityDate } from '../domain/savings';
 import { seatRent } from '../domain/seats';
 import { occurrences, roundId as makeRoundId } from '../domain/schedule';
 import type { DocStore, Tx, WithId } from './store';
@@ -14,6 +14,7 @@ import type {
   Actor,
   ArrearsDoc,
   BankAccount,
+  BankConfig,
   BankProduct,
   BankSummary,
   ClassCodeDoc,
@@ -754,6 +755,17 @@ export class ClassRepo {
     return this.store.set(this.path('bankProducts', id ?? this.store.newId()), p);
   }
 
+  /** config/bank: 은행 공통 주기. 새로 만드는 예금·적금 통장부터 적용됩니다(이미 만든 통장의 날짜는 그대로). */
+  async saveBankConfig(cfg: BankConfig) {
+    if (cfg.kind === 'everyNDays' && (!Number.isInteger(cfg.everyN) || cfg.everyN < 1 || cfg.everyN > 365)) {
+      throw new AppError('며칠마다인지 1~365 사이의 정수로 적어 주세요.');
+    }
+    if (cfg.kind === 'monthly' && cfg.dayMode === 'fixed' && (!Number.isInteger(cfg.dayOfMonth) || cfg.dayOfMonth < 1 || cfg.dayOfMonth > 31)) {
+      throw new AppError('날짜는 1~31 사이로 적어 주세요.');
+    }
+    await this.store.set(this.path('config', 'bank'), normalizeBankCycle(cfg));
+  }
+
   async openAccount(slotNo: number, product: WithId<BankProduct>, amount: number, by: Actor, today: ISODate = todaySeoul()): Promise<string> {
     if (!Number.isInteger(amount) || amount <= 0) throw new AppError('금액을 입력해 주세요.');
     const cls = await this.getClass();
@@ -767,6 +779,7 @@ export class ClassRepo {
     const id = this.store.newId();
     await this.store.transaction(async (tx) => {
       await this.assertBalance(tx, slotNo, amount, cls.currency);
+      const cycle = effectiveBankCycle(await tx.get<BankConfig>(this.path('config', 'bank')), product);
       const ledgerId = this.ledgerWrite(tx, {
         type: 'bank_deposit',
         amount,
@@ -781,10 +794,10 @@ export class ClassRepo {
       let installments: BankAccount['installments'] = [];
       let maturityDate: ISODate;
       if (isDeposit) {
-        maturityDate = depositMaturityDate(today, product.termPeriods, product.periodUnit);
+        maturityDate = depositMaturityDate(today, product.termPeriods, cycle);
       } else {
-        const dates = installmentDates(today, product.termPeriods, product.installmentDayMode, product.installmentWeekday ?? undefined);
-        maturityDate = savingsMaturityDate(dates);
+        const dates = installmentDates(today, product.termPeriods, cycle);
+        maturityDate = savingsMaturityDate(today, product.termPeriods, cycle);
         installments = dates.map((d, i) => ({
           n: i + 1,
           dueDate: d,
@@ -806,6 +819,7 @@ export class ClassRepo {
           periodUnit: product.periodUnit,
           ratePercent: product.ratePercent,
           compounding: product.compounding,
+          cycle,
         },
         openedBy: by,
         openedAt: nowISO(),
